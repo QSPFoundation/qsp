@@ -1,0 +1,20 @@
+#ifndef QSP_CHAR_H
+#define QSP_CHAR_H
+
+@qsp_char_includes_line@
+#include <stddef.h>
+#include <stdint.h>
+
+typedef @QSP_CHAR_TYPE@ QSP_CHAR;
+#define QSP_FMT2(x) @qsp_char_literal@##x
+#define QSP_FMT(x) QSP_FMT2(x)
+#define QSP_ONIG_ENC @qsp_onig_enc@
+
+static inline uint16_t swap16(uint16_t v)
+{
+    return (uint16_t)((v >> 8) | (v << 8));
+}
+
+#define QSP_FIXBYTEORDER(a) @qsp_fix_byteorder@
+
+#endif

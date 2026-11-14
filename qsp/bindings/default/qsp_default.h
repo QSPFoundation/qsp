@@ -8,25 +8,14 @@
 #ifndef QSP_DEFAULTDEFINES
 #define QSP_DEFAULTDEFINES
 
-#include <stddef.h>
+#include "qsp_char.h"
 
-static int qspEndiannessTestValue = 1;
-
-typedef wchar_t QSP_CHAR;
-#define QSP_FMT2(x) L##x
-#define QSP_FMT(x) QSP_FMT2(x)
-
-#define QSP_ONIG_ENC                                                                                                                                           \
-    ((*(unsigned char *)&(qspEndiannessTestValue) == 1) ? (sizeof(QSP_CHAR) == 2 ? ONIG_ENCODING_UTF16_LE : ONIG_ENCODING_UTF32_LE)                            \
-                                                        : (sizeof(QSP_CHAR) == 2 ? ONIG_ENCODING_UTF16_BE : ONIG_ENCODING_UTF32_BE))
 #define QSP_TO_GAME_SB(a) (unsigned char)qspReverseConvertUC((a), qspCP1251ToUnicodeTable)
 #define QSP_TO_GAME_UC(a) (unsigned short)QSP_FIXBYTEORDER((unsigned short)(a))
 #define QSP_FROM_GAME_SB(a) qspDirectConvertUC((a), qspCP1251ToUnicodeTable)
 #define QSP_FROM_GAME_UC(a) QSP_FIXBYTEORDER(a)
 #define QSP_CHRLWR(a) qspToWLower(a)
 #define QSP_CHRUPR(a) qspToWUpper(a)
-
-#define QSP_FIXBYTEORDER(a) ((*(unsigned char *)&(qspEndiannessTestValue) == 1) ? (a) : ((unsigned short)(((a) << 8) | ((a) >> 8))))
 
 #ifdef __cplusplus
 typedef int (*QSP_CALLBACK)(...);
