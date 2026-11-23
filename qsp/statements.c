@@ -28,14 +28,14 @@ int qspStatsNamesCounts[QSP_STATSLEVELS];
 int qspStatMaxLen = 0;
 
 INLINE void qspAddStatement(QSP_TINYINT statCode, QSP_STATEMENT func, QSP_TINYINT minArgs, int maxArgs, ...);
+INLINE void qspSetStatProps(QSP_TINYINT statCode, QSP_TINYINT flags, QSP_TINYINT multilineStat);
 INLINE void qspAddStatName(QSP_TINYINT statCode, QSPString statName, QSP_BOOL isIsolated, int level);
 INLINE int qspStatsCompare(const void *statName1, const void *statName2);
 INLINE int qspSearchElse(QSPLineOfCode *lines, int start, int end);
 INLINE int qspSearchEnd(QSPLineOfCode *lines, int start, int end);
 INLINE int qspSearchLabel(QSPCodeBlock *code, int startLine, int endLine, QSPString name);
 INLINE QSP_BOOL qspExecString(QSPLineOfCode *line, int startStat, int endStat, QSPString *jumpTo);
-INLINE QSP_BOOL qspExecMultilineCode(QSPCodeBlock *code, int endLine, QSPString *jumpTo, int *lineInd, int *action);
-INLINE QSP_BOOL qspExecSinglelineCode(QSPCodeBlock *code, int endLine, QSPString *jumpTo, int *lineInd, int *action);
+INLINE QSP_BOOL qspExecBlockStatement(QSPCodeBlock *code, int endLine, QSPString *jumpTo, int *lineInd);
 INLINE QSP_BOOL qspExecStringWithLocals(QSPLineOfCode *line, int startStat, int endStat, QSPString *jumpTo);
 INLINE QSP_BOOL qspStatementIf(QSPLineOfCode *line, int startStat, int endStat, QSPString *jumpTo);
 INLINE QSP_BOOL qspCheckCondition(QSPCachedArg *condition);
@@ -65,13 +65,13 @@ INLINE void qspAddStatement(QSP_TINYINT statCode, QSP_STATEMENT func, QSP_TINYIN
         int i;
         va_list marker;
         QSP_BOOL isFinished = QSP_FALSE;
-        QSP_TINYINT lastType = QSP_TYPE_UNDEF;
+        QSP_TINYINT curType, lastType = QSP_TYPE_UNDEF;
         va_start(marker, maxArgs);
         for (i = 0; i < maxArgs; ++i)
         {
             if (!isFinished)
             {
-                QSP_TINYINT curType = (QSP_TINYINT)va_arg(marker, int);
+                curType = (QSP_TINYINT)va_arg(marker, int);
                 if (curType == QSP_TYPE_TERM)
                     isFinished = QSP_TRUE; /* use lastType for the rest of arguments */
                 else
@@ -81,6 +81,12 @@ INLINE void qspAddStatement(QSP_TINYINT statCode, QSP_STATEMENT func, QSP_TINYIN
         }
         va_end(marker);
     }
+}
+
+INLINE void qspSetStatProps(QSP_TINYINT statCode, QSP_TINYINT flags, QSP_TINYINT multilineStat)
+{
+    qspStats[statCode].Flags = flags;
+    qspStats[statCode].MultilineStat = multilineStat;
 }
 
 INLINE void qspAddStatName(QSP_TINYINT statCode, QSPString statName, QSP_BOOL isIsolated, int level)
@@ -121,9 +127,13 @@ void qspInitStats(void)
     qspAddStatement(QSP_STAT_END, 0, 0, 0);
 
     qspAddStatement(QSP_STAT_LOOP, 0, 0, 0);
+    qspAddStatement(QSP_STAT_MULTILINELOOP, 0, 0, 0);
     qspAddStatement(QSP_STAT_IF, 0, 1, 1, QSP_TYPE_BOOL);
+    qspAddStatement(QSP_STAT_MULTILINEIF, 0, 1, 1, QSP_TYPE_BOOL);
     qspAddStatement(QSP_STAT_ELSE, 0, 0, 0);
+    qspAddStatement(QSP_STAT_MULTILINEELSE, 0, 0, 0);
     qspAddStatement(QSP_STAT_ELSEIF, 0, 1, 1, QSP_TYPE_BOOL);
+    qspAddStatement(QSP_STAT_MULTILINEELSEIF, 0, 1, 1, QSP_TYPE_BOOL);
 
     qspAddStatement(QSP_STAT_LOCAL, 0, 0, 0);
     qspAddStatement(QSP_STAT_ALIAS, 0, 0, 0);
@@ -155,6 +165,7 @@ void qspInitStats(void)
     qspAddStatement(QSP_STAT_UNSELECT, qspStatementUnSelect, 0, 0);
 
     qspAddStatement(QSP_STAT_ACT, 0, 1, 2, QSP_TYPE_STR, QSP_TYPE_STR);
+    qspAddStatement(QSP_STAT_MULTILINEACT, 0, 1, 2, QSP_TYPE_STR, QSP_TYPE_STR);
     qspAddStatement(QSP_STAT_DELACT, qspStatementDelAct, 1, 1, QSP_TYPE_STR);
     qspAddStatement(QSP_STAT_CLA, qspStatementClear, 0, 0);
 
@@ -192,6 +203,19 @@ void qspInitStats(void)
     qspAddStatement(QSP_STAT_OPENQST, qspStatementOpenQst, 1, 1, QSP_TYPE_STR);
 
     qspAddStatement(QSP_STAT_SETTIMER, qspStatementSetTimer, 1, 1, QSP_TYPE_NUM);
+
+    /* Properties */
+    qspSetStatProps(QSP_STAT_ACT, QSP_STATPROP_COLONREQUIRED, QSP_STAT_MULTILINEACT);
+    qspSetStatProps(QSP_STAT_LOOP, QSP_STATPROP_COLONREQUIRED, QSP_STAT_MULTILINELOOP);
+    qspSetStatProps(QSP_STAT_IF, QSP_STATPROP_COLONREQUIRED, QSP_STAT_MULTILINEIF);
+    qspSetStatProps(QSP_STAT_ELSEIF, QSP_STATPROP_COLONREQUIRED | QSP_STATPROP_ELSEBRANCH, QSP_STAT_MULTILINEELSEIF);
+    qspSetStatProps(QSP_STAT_ELSE, QSP_STATPROP_ELSEBRANCH, QSP_STAT_MULTILINEELSE);
+    qspSetStatProps(QSP_STAT_MULTILINEACT, QSP_STATPROP_BLOCKSTART, 0);
+    qspSetStatProps(QSP_STAT_MULTILINELOOP, QSP_STATPROP_BLOCKSTART, 0);
+    qspSetStatProps(QSP_STAT_MULTILINEIF, QSP_STATPROP_BLOCKSTART, 0);
+    qspSetStatProps(QSP_STAT_MULTILINEELSEIF, QSP_STATPROP_ELSEBRANCH, 0);
+    qspSetStatProps(QSP_STAT_MULTILINEELSE, QSP_STATPROP_ELSEBRANCH, 0);
+    qspSetStatProps(QSP_STAT_END, QSP_STATPROP_BLOCKEND, 0);
 
     /* Names */
     qspAddStatName(QSP_STAT_LABEL, QSP_STATIC_STR(QSP_LABEL), QSP_FALSE, 0);
@@ -290,6 +314,7 @@ void qspInitStats(void)
 
 INLINE int qspSearchElse(QSPLineOfCode *lines, int start, int end)
 {
+    QSP_TINYINT statFlags;
     int c = 1;
     QSPLineOfCode *startLine = lines + start;
     /* Skip some lines before we start searching for the right one */
@@ -299,41 +324,40 @@ INLINE int qspSearchElse(QSPLineOfCode *lines, int start, int end)
     {
         if (lines->Stats)
         {
-            switch (lines->Stats->Stat)
+            statFlags = qspStats[lines->Stats->Stat].Flags;
+            if (statFlags & QSP_STATPROP_BLOCKSTART)
             {
-            case QSP_STAT_ACT:
-            case QSP_STAT_LOOP:
-            case QSP_STAT_IF:
-                if (lines->IsMultiline) /* skip internal multiline statements */
-                {
-                    QSP_INC_POSITIVE(c);
-                    start += lines->LinesToEnd;
-                    lines += lines->LinesToEnd;
-                    continue;
-                }
-                break;
-            case QSP_STAT_ELSE:
-            case QSP_STAT_ELSEIF:
+                /* Skip internal multiline statements */
+                QSP_INC_POSITIVE(c);
+                start += lines->LinesToEnd;
+                lines += lines->LinesToEnd;
+                continue;
+            }
+            if (statFlags & QSP_STATPROP_ELSEBRANCH)
+            {
                 if (c == 1)
                 {
                     /* Update the number of lines to skip next time */
                     startLine->LinesToElse = lines - startLine;
                     return start;
                 }
-                break;
-            case QSP_STAT_END:
+            }
+            else if (statFlags & QSP_STATPROP_BLOCKEND)
+            {
                 if (!QSP_DEC_POSITIVE(c)) return -1;
-                break;
             }
         }
         ++start;
         ++lines;
     }
+    /* No ELSE branch, skip the whole block */
+    startLine->LinesToElse = lines - startLine;
     return -1;
 }
 
 INLINE int qspSearchEnd(QSPLineOfCode *lines, int start, int end)
 {
+    QSP_TINYINT statFlags;
     int c = 1;
     QSPLineOfCode *startLine = lines + start;
     /* Skip some lines before we start searching for the right one */
@@ -343,27 +367,23 @@ INLINE int qspSearchEnd(QSPLineOfCode *lines, int start, int end)
     {
         if (lines->Stats)
         {
-            switch (lines->Stats->Stat)
+            statFlags = qspStats[lines->Stats->Stat].Flags;
+            if (statFlags & QSP_STATPROP_BLOCKSTART)
             {
-            case QSP_STAT_ACT:
-            case QSP_STAT_LOOP:
-            case QSP_STAT_IF:
-                if (lines->IsMultiline) /* skip internal multiline statements */
-                {
-                    QSP_INC_POSITIVE(c);
-                    start += lines->LinesToEnd;
-                    lines += lines->LinesToEnd;
-                    continue;
-                }
-                break;
-            case QSP_STAT_END:
+                /* Skip internal multiline statements */
+                QSP_INC_POSITIVE(c);
+                start += lines->LinesToEnd;
+                lines += lines->LinesToEnd;
+                continue;
+            }
+            if (statFlags & QSP_STATPROP_BLOCKEND)
+            {
                 if (!QSP_DEC_POSITIVE(c))
                 {
                     /* Update the number of lines to skip next time */
                     startLine->LinesToEnd = lines - startLine;
                     return start;
                 }
-                break;
             }
         }
         ++start;
@@ -379,18 +399,18 @@ INLINE int qspSearchLabel(QSPCodeBlock *code, int startLine, int endLine, QSPStr
     while (--count >= 0)
     {
         if (label->LineIndex >= endLine) break;
-        if (label->LineIndex >= startLine && qspStrsEqual(label->Name, name)) return label->LineIndex;
+        if (label->LineIndex >= startLine && qspStrsEqual(label->Name, name))
+            return label->LineIndex;
         ++label;
     }
     return -1;
 }
 
-QSP_TINYINT qspGetStatArgs(QSPCachedStat *stat, QSPCachedArg *statArgs, QSPVariant *args)
+QSP_TINYINT qspGetStatArgs(QSP_TINYINT statCode, QSPCachedArg *statArgs, QSP_TINYINT argsCount, QSPVariant *args)
 {
-    QSP_TINYINT argsCount = stat->ArgsCount;
     if (argsCount > 0)
     {
-        QSP_TINYINT argIndex, *statArgsTypes = qspStats[stat->Stat].ArgsTypes;
+        QSP_TINYINT argIndex, *statArgsTypes = qspStats[statCode].ArgsTypes;
         for (argIndex = 0; argIndex < argsCount; ++argIndex)
         {
             if (!qspCalculateTypedArgValue(statArgs + argIndex, statArgsTypes[argIndex], args + argIndex))
@@ -405,8 +425,9 @@ QSP_TINYINT qspGetStatArgs(QSPCachedStat *stat, QSPCachedArg *statArgs, QSPVaria
 
 INLINE QSP_BOOL qspExecString(QSPLineOfCode *line, int startStat, int endStat, QSPString *jumpTo)
 {
-    QSP_TINYINT statCode;
+    QSP_TINYINT statCode, argsCount;
     QSPCachedStat *stat;
+    QSPVariant *args, arg;
     int i, oldLocationState = qspLocationState;
     for (i = startStat, stat = line->Stats + startStat; i < endStat; ++i, ++stat)
     {
@@ -418,6 +439,13 @@ INLINE QSP_BOOL qspExecString(QSPLineOfCode *line, int startStat, int endStat, Q
         statCode = stat->Stat;
         switch (statCode)
         {
+        case QSP_STAT_MULTILINEACT:
+        case QSP_STAT_MULTILINELOOP:
+        case QSP_STAT_MULTILINEIF:
+        case QSP_STAT_MULTILINEELSEIF:
+        case QSP_STAT_MULTILINEELSE:
+            qspSetError(QSP_ERR_INTERNAL);
+            return QSP_FALSE;
         case QSP_STAT_UNKNOWN:
         case QSP_STAT_LABEL:
         case QSP_STAT_ELSE:
@@ -446,10 +474,13 @@ INLINE QSP_BOOL qspExecString(QSPLineOfCode *line, int startStat, int endStat, Q
             return QSP_TRUE;
         case QSP_STAT_JUMP:
             {
-                QSPVariant arg; /* 1 argument only */
-                qspGetStatArgs(stat, stat->Data.Args, &arg);
+                qspGetStatArgs(statCode, stat->Data.Args, stat->ArgsCount, &arg); /* 1 argument only */
                 if (qspLocationState != oldLocationState) return QSP_FALSE;
-                qspUpdateText(jumpTo, qspDelSpc(QSP_STR(arg)));
+                if (!qspUpdateText(jumpTo, qspDelSpc(QSP_STR(arg))))
+                {
+                    qspFreeVariant(&arg);
+                    return QSP_FALSE;
+                }
                 qspUpperStr(jumpTo);
                 qspFreeVariant(&arg);
                 return QSP_TRUE;
@@ -459,8 +490,9 @@ INLINE QSP_BOOL qspExecString(QSPLineOfCode *line, int startStat, int endStat, Q
             return QSP_FALSE;
         default:
             {
-                QSPVariant *args = (QSPVariant *)qspAllocateMemory(stat->ArgsCount * sizeof(QSPVariant));
-                QSP_TINYINT argsCount = qspGetStatArgs(stat, stat->Data.Args, args);
+                args = (QSPVariant *)qspAllocateMemory(stat->ArgsCount * sizeof(QSPVariant));
+                if (!args) return QSP_FALSE;
+                argsCount = qspGetStatArgs(statCode, stat->Data.Args, stat->ArgsCount, args);
                 if (qspLocationState != oldLocationState)
                 {
                     qspReleaseMemory(args);
@@ -477,118 +509,59 @@ INLINE QSP_BOOL qspExecString(QSPLineOfCode *line, int startStat, int endStat, Q
     return QSP_FALSE;
 }
 
-INLINE QSP_BOOL qspExecMultilineCode(QSPCodeBlock *code, int endLine, QSPString *jumpTo, int *lineInd, int *action)
+INLINE QSP_BOOL qspExecBlockStatement(QSPCodeBlock *code, int endLine, QSPString *jumpTo, int *lineInd)
 {
-    QSPLineOfCode *line, *lines = code->Lines;
-    int ind = *lineInd;
-    endLine = qspSearchEnd(lines, ind, endLine);
-    if (endLine < 0)
+    int blockEnd, elseLine, blockStart = *lineInd;
+    QSPLineOfCode *lines = code->Lines, *headerLine = lines + blockStart;
+    QSPCachedStat *stat = headerLine->Stats;
+    if (stat->ErrorCode)
+    {
+        qspSetError(stat->ErrorCode);
+        return QSP_FALSE;
+    }
+    blockEnd = qspSearchEnd(lines, blockStart, endLine);
+    if (blockEnd < 0)
     {
         qspSetError(QSP_ERR_ENDNOTFOUND);
         return QSP_FALSE;
     }
-    line = lines + ind;
-    if (line->Stats->ErrorCode)
+    *lineInd = blockEnd;
+    switch (stat->Stat)
     {
-        qspSetError(line->Stats->ErrorCode);
-        return QSP_FALSE;
-    }
-    switch (line->Stats->Stat)
-    {
-    case QSP_STAT_IF:
+    case QSP_STAT_MULTILINEIF:
+    case QSP_STAT_MULTILINEELSEIF:
     case QSP_STAT_ELSEIF:
         {
-            int elsePos, oldLocationState = qspLocationState;
-            QSP_BOOL condition = qspCheckCondition(line->Stats->Data.Args);
+            int oldLocationState = qspLocationState;
+            QSP_BOOL condition = qspCheckCondition(stat->Data.Args);
             if (qspLocationState != oldLocationState) return QSP_FALSE;
-            elsePos = qspSearchElse(lines, ind, endLine);
-            if (condition)
+            if (!condition)
             {
-                *lineInd = endLine;
-                *action = QSP_FLOW_JUMPTOSPECIFIED;
-                if (elsePos >= 0)
-                    return qspExecCodeBlockWithLocals(code, ind + 1, elsePos, jumpTo);
-                return qspExecCodeBlockWithLocals(code, ind + 1, endLine, jumpTo);
-            }
-            else
-            {
-                *lineInd = (elsePos >= 0 ? elsePos : endLine);
-                *action = QSP_FLOW_JUMPTOSPECIFIED;
+                elseLine = qspSearchElse(lines, blockStart, blockEnd);
+                if (elseLine >= 0)
+                    *lineInd = elseLine;
+                return QSP_FALSE;
             }
             break;
         }
-    case QSP_STAT_ELSE:
-        {
-            int elsePos = qspSearchElse(lines, ind, endLine);
-            *lineInd = endLine;
-            *action = QSP_FLOW_JUMPTOSPECIFIED;
-            if (elsePos >= 0)
-                return qspExecCodeBlockWithLocals(code, ind + 1, elsePos, jumpTo);
-            return qspExecCodeBlockWithLocals(code, ind + 1, endLine, jumpTo);
-        }
-    case QSP_STAT_LOOP:
-        *lineInd = endLine;
-        *action = QSP_FLOW_JUMPTOSPECIFIED;
-        return qspStatementMultilineLoop(code, ind, endLine, jumpTo);
-    case QSP_STAT_ACT:
-        *lineInd = endLine;
-        *action = QSP_FLOW_JUMPTOSPECIFIED;
-        qspStatementMultilineAddAct(code, ind, endLine);
-        break;
     }
-    return QSP_FALSE;
-}
-
-INLINE QSP_BOOL qspExecSinglelineCode(QSPCodeBlock *code, int endLine,
-    QSPString *jumpTo, int *lineInd, int *action)
-{
-    int ind = *lineInd;
-    QSPLineOfCode *lines = code->Lines, *line = lines + ind;
-    switch (line->Stats->Stat)
+    switch (stat->Stat)
     {
+    case QSP_STAT_MULTILINELOOP:
+        return qspStatementMultilineLoop(code, blockStart, blockEnd, jumpTo);
+    case QSP_STAT_MULTILINEACT:
+        qspStatementMultilineAddAct(code, blockStart, blockEnd);
+        return QSP_FALSE;
     case QSP_STAT_ELSEIF:
-        {
-            int oldLocationState;
-            QSP_BOOL condition;
-            QSP_CHAR *endPos = line->Str.Str + line->Stats->EndPos;
-            if (!qspIsCharAtPos(line->Str, endPos, QSP_COLONDELIM_CHAR))
-            {
-                qspSetError(QSP_ERR_COLONNOTFOUND);
-                break;
-            }
-            endLine = qspSearchEnd(lines, ind, endLine);
-            if (endLine < 0)
-            {
-                qspSetError(QSP_ERR_ENDNOTFOUND);
-                break;
-            }
-            oldLocationState = qspLocationState;
-            condition = qspCheckCondition(line->Stats->Data.Args);
-            if (qspLocationState != oldLocationState) break;
-            if (condition)
-            {
-                *lineInd = endLine;
-                *action = QSP_FLOW_JUMPTOSPECIFIED;
-                return qspExecStringWithLocals(line, 1, line->StatsCount, jumpTo);
-            }
-            else
-            {
-                int elsePos = qspSearchElse(lines, ind, endLine);
-                *lineInd = (elsePos >= 0 ? elsePos : endLine);
-                *action = QSP_FLOW_JUMPTOSPECIFIED;
-            }
-            break;
-        }
     case QSP_STAT_ELSE:
-        endLine = qspSearchEnd(lines, ind, endLine);
-        if (endLine < 0)
-        {
-            qspSetError(QSP_ERR_ENDNOTFOUND);
-            break;
-        }
-        *lineInd = endLine;
-        *action = QSP_FLOW_JUMPTOSPECIFIED;
-        return qspExecStringWithLocals(line, 1, line->StatsCount, jumpTo);
+        return qspExecStringWithLocals(headerLine, 1, headerLine->StatsCount, jumpTo);
+    case QSP_STAT_MULTILINEIF:
+    case QSP_STAT_MULTILINEELSEIF:
+    case QSP_STAT_MULTILINEELSE:
+        elseLine = qspSearchElse(lines, blockStart, blockEnd);
+        if (elseLine >= 0)
+            return qspExecCodeBlockWithLocals(code, blockStart + 1, elseLine, jumpTo);
+        return qspExecCodeBlockWithLocals(code, blockStart + 1, blockEnd, jumpTo);
     }
     return QSP_FALSE;
 }
@@ -598,7 +571,7 @@ QSP_BOOL qspExecCode(QSPCodeBlock *code, int startLine, int endLine, QSPString *
     QSPString jumpToFake;
     QSP_BOOL uLevel, toExit = QSP_FALSE;
     QSPLineOfCode *line, *lines = code->Lines;
-    int i, oldLocationState = qspLocationState, action = QSP_FLOW_EXECUTE;
+    int i, oldLocationState = qspLocationState;
     /* Prepare temporary data */
     if ((uLevel = !jumpTo))
     {
@@ -624,10 +597,21 @@ QSP_BOOL qspExecCode(QSPCodeBlock *code, int startLine, int endLine, QSPString *
             qspCallDebug(line->Str);
             if (qspLocationState != oldLocationState) break;
         }
-        if (line->IsMultiline)
-            toExit = qspExecMultilineCode(code, endLine, jumpTo, &i, &action);
+        if (qspStats[line->Stats->Stat].Flags & (QSP_STATPROP_BLOCKSTART | QSP_STATPROP_ELSEBRANCH))
+        {
+            if (code->Flags & QSP_CODE_SINGLELINE)
+            {
+                ++i;
+                toExit = qspExecString(line, 0, line->StatsCount, jumpTo);
+            }
+            else
+                toExit = qspExecBlockStatement(code, endLine, jumpTo, &i);
+        }
         else
-            toExit = qspExecSinglelineCode(code, endLine, jumpTo, &i, &action);
+        {
+            ++i;
+            toExit = qspExecString(line, 0, line->StatsCount, jumpTo);
+        }
         if (qspLocationState != oldLocationState) break;
         if (toExit)
         {
@@ -643,28 +627,6 @@ QSP_BOOL qspExecCode(QSPCodeBlock *code, int startLine, int endLine, QSPString *
             }
             break;
         }
-        if (action == QSP_FLOW_EXECUTE)
-        {
-            toExit = qspExecString(line, 0, line->StatsCount, jumpTo);
-            if (qspLocationState != oldLocationState) break;
-            if (toExit)
-            {
-                if (!qspIsEmpty(*jumpTo))
-                {
-                    i = qspSearchLabel(code, startLine, endLine, *jumpTo);
-                    if (i >= 0)
-                    {
-                        jumpTo->End = jumpTo->Str;
-                        continue;
-                    }
-                    if (uLevel) qspSetError(QSP_ERR_LABELNOTFOUND);
-                }
-                break;
-            }
-            ++i;
-        }
-        else /* jump to the specified line & try to execute it */
-            action = QSP_FLOW_EXECUTE;
     }
     if (uLevel) qspFreeString(&jumpToFake);
     return toExit;
@@ -698,33 +660,41 @@ INLINE QSP_BOOL qspExecStringWithLocals(QSPLineOfCode *line, int startStat, int 
 
 void qspExecStringAsCodeWithArgs(QSPString s, QSPVariant *args, QSP_TINYINT count, QSPVariant *res)
 {
-    QSPCodeBlock *code;
-    int oldLocalScopeBase;
+    QSPLineOfCode *oldLine;
+    QSPCodeBlock *code, *oldCode;
+    int oldLocalScopeBase, oldIntRunTopLineNum, oldLocationState;
     if (qspCurCallDepth >= QSP_MAXCALLDEPTH)
     {
         qspSetError(QSP_ERR_CALLDEPTH);
         return;
     }
-    oldLocalScopeBase = qspAllocateLocalScopeWithArgs(args, count, QSP_TRUE);
-
-    code = qspGetCachedCodeBlock(s);
-    if (code)
+    if (!qspGetCachedCodeBlock(s, &code))
+        return;
+    if (!code)
     {
-        QSPLineOfCode *oldLine = qspRunLine;
-        QSPCodeBlock *oldCode = qspRunCode;
-        int oldLocationState, oldIntRunTopLineNum = qspIntRunTopLineNum;
-        qspIntRunTopLineNum = qspGetTopLineNum();
-        qspRunCode = code;
-        oldLocationState = qspLocationState;
-        ++qspCurCallDepth;
-        qspExecCode(code, 0, code->LinesCount, 0);
-        --qspCurCallDepth;
-        qspRunLine = oldLine; /* the executed code can be released */
-        qspRunCode = oldCode;
-        qspIntRunTopLineNum = oldIntRunTopLineNum;
-        qspReleaseCodeBlock(code);
-        if (qspLocationState != oldLocationState) return;
+        if (res) qspInitVariant(res, QSP_TYPE_UNDEF);
+        return;
     }
+    if (!qspAllocateLocalScopeWithArgs(args, count, QSP_TRUE, &oldLocalScopeBase))
+    {
+        qspReleaseCodeBlock(code);
+        return;
+    }
+
+    oldLine = qspRunLine;
+    oldCode = qspRunCode;
+    oldIntRunTopLineNum = qspIntRunTopLineNum;
+    qspIntRunTopLineNum = qspGetTopLineNum();
+    qspRunCode = code;
+    oldLocationState = qspLocationState;
+    ++qspCurCallDepth;
+    qspExecCode(code, 0, code->LinesCount, 0);
+    --qspCurCallDepth;
+    qspRunLine = oldLine; /* the executed code can be released */
+    qspRunCode = oldCode;
+    qspIntRunTopLineNum = oldIntRunTopLineNum;
+    qspReleaseCodeBlock(code);
+    if (qspLocationState != oldLocationState) return;
 
     if (res && !qspApplyResult(res)) return;
     qspReleaseLocalScope(oldLocalScopeBase);
@@ -733,7 +703,9 @@ void qspExecStringAsCodeWithArgs(QSPString s, QSPVariant *args, QSP_TINYINT coun
 void qspExecStringAsCode(QSPString s)
 {
     /* Keep the current location context here (don't reset special vars) */
-    QSPCodeBlock *code = qspPreprocessData(s, QSP_FALSE);
+    QSPCodeBlock *code;
+    if (!qspPreprocessData(s, 0, &code))
+        return;
     if (code)
     {
         QSPLineOfCode *oldLine = qspRunLine;
@@ -754,12 +726,6 @@ INLINE QSP_BOOL qspStatementIf(QSPLineOfCode *line, int startStat, int endStat, 
     QSP_BOOL condition;
     int i, c, elseStat, oldLocationState;
     QSPCachedStat *statements = line->Stats;
-    QSP_CHAR *endPos = line->Str.Str + statements[startStat].EndPos;
-    if (!qspIsCharAtPos(line->Str, endPos, QSP_COLONDELIM_CHAR))
-    {
-        qspSetError(QSP_ERR_COLONNOTFOUND);
-        return QSP_FALSE;
-    }
     elseStat = 0;
     c = 1;
     for (i = startStat + 1; i < endStat; ++i)
@@ -920,8 +886,10 @@ INLINE void qspStatementImplicitStatement(QSPVariant *args, QSP_TINYINT QSP_UNUS
 {
     if (QSP_ISDEF(args[0].Type))
     {
-        qspAppendVariantToString(args, &qspCurDesc);
-        qspAddBufText(&qspCurDesc, QSP_STATIC_STR(QSP_STRSDELIM));
+        if (!qspAppendVariantToString(args, &qspCurDesc))
+            return;
+        if (!qspAddBufText(&qspCurDesc, QSP_STATIC_STR(QSP_STRSDELIM)))
+            return;
         qspCurWindowsChangedState |= QSP_WIN_MAIN;
     }
 }
@@ -931,31 +899,55 @@ INLINE void qspStatementAddText(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT
     switch (extArg)
     {
     case QSP_STAT_P:
-        if (qspAddBufText(&qspCurVars, QSP_STR(args[0])))
+        if (!qspAddBufText(&qspCurVars, QSP_STR(args[0])))
+            return;
+        if (!qspIsEmpty(QSP_STR(args[0])))
             qspCurWindowsChangedState |= QSP_WIN_VARS;
         break;
     case QSP_STAT_MP:
-        if (qspAddBufText(&qspCurDesc, QSP_STR(args[0])))
+        if (!qspAddBufText(&qspCurDesc, QSP_STR(args[0])))
+            return;
+        if (!qspIsEmpty(QSP_STR(args[0])))
             qspCurWindowsChangedState |= QSP_WIN_MAIN;
         break;
     case QSP_STAT_PL:
-        if (count) qspAddBufText(&qspCurVars, QSP_STR(args[0]));
-        qspAddBufText(&qspCurVars, QSP_STATIC_STR(QSP_STRSDELIM));
+        if (count)
+        {
+            if (!qspAddBufText(&qspCurVars, QSP_STR(args[0])))
+                return;
+        }
+        if (!qspAddBufText(&qspCurVars, QSP_STATIC_STR(QSP_STRSDELIM)))
+            return;
         qspCurWindowsChangedState |= QSP_WIN_VARS;
         break;
     case QSP_STAT_MPL:
-        if (count) qspAddBufText(&qspCurDesc, QSP_STR(args[0]));
-        qspAddBufText(&qspCurDesc, QSP_STATIC_STR(QSP_STRSDELIM));
+        if (count)
+        {
+            if (!qspAddBufText(&qspCurDesc, QSP_STR(args[0])))
+                return;
+        }
+        if (!qspAddBufText(&qspCurDesc, QSP_STATIC_STR(QSP_STRSDELIM)))
+            return;
         qspCurWindowsChangedState |= QSP_WIN_MAIN;
         break;
     case QSP_STAT_NL:
-        qspAddBufText(&qspCurVars, QSP_STATIC_STR(QSP_STRSDELIM));
-        if (count) qspAddBufText(&qspCurVars, QSP_STR(args[0]));
+        if (!qspAddBufText(&qspCurVars, QSP_STATIC_STR(QSP_STRSDELIM)))
+            return;
+        if (count)
+        {
+            if (!qspAddBufText(&qspCurVars, QSP_STR(args[0])))
+                return;
+        }
         qspCurWindowsChangedState |= QSP_WIN_VARS;
         break;
     case QSP_STAT_MNL:
-        qspAddBufText(&qspCurDesc, QSP_STATIC_STR(QSP_STRSDELIM));
-        if (count) qspAddBufText(&qspCurDesc, QSP_STR(args[0]));
+        if (!qspAddBufText(&qspCurDesc, QSP_STATIC_STR(QSP_STRSDELIM)))
+            return;
+        if (count)
+        {
+            if (!qspAddBufText(&qspCurDesc, QSP_STR(args[0])))
+                return;
+        }
         qspCurWindowsChangedState |= QSP_WIN_MAIN;
         break;
     }
@@ -1011,12 +1003,15 @@ INLINE void qspStatementClear(QSPVariant *QSP_UNUSED(args), QSP_TINYINT QSP_UNUS
 
 INLINE void qspStatementGoSub(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_UNUSED(extArg))
 {
-    qspExecLocWithArgs(QSP_INDEX(args[0]), args + 1, count - 1, QSP_TRUE, 0);
+    qspExecLocByArgWithArgs(args, args + 1, count - 1, QSP_TRUE, 0);
 }
 
 INLINE void qspStatementGoTo(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT extArg)
 {
-    QSPLocation *loc = qspGetLoc(QSP_INDEX(args[0]));
+    int nameIndex;
+    QSPLocation *loc;
+    if (!qspGetLocNameIndexByArg(args, QSP_FALSE, &nameIndex)) return;
+    loc = qspGetLoc(nameIndex);
     if (!loc)
     {
         qspSetError(QSP_ERR_LOCNOTFOUND);
@@ -1074,7 +1069,7 @@ INLINE void qspStatementView(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QS
     int oldLocationState = qspLocationState;
     if (count && qspIsAnyString(QSP_STR(args[0])))
     {
-        qspUpdateText(&qspViewPath, QSP_STR(args[0]));
+        if (!qspUpdateText(&qspViewPath, QSP_STR(args[0]))) return;
         qspCallShowPicture(qspViewPath);
         if (qspLocationState != oldLocationState) return;
         qspSetWindowState(QSP_WIN_VIEW, QSP_TRUE);

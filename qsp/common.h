@@ -16,9 +16,11 @@
     #ifdef QSP_USE_BIGINT
         #define QSP_RANDSHIFT 17 /* xoshiro256** */
         #define QSP_RANDROTATE 45
+        #define QSP_TOINT(x) qspToInt(x)
     #else
         #define QSP_RANDSHIFT 9 /* xoshiro128** */
         #define QSP_RANDROTATE 11
+        #define QSP_TOINT(x) (x)
     #endif
 
     extern QSP_BOOL qspIsDebug;

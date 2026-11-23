@@ -21,13 +21,13 @@ QSPLineOfCode *qspRunLine = 0;
 int qspGetTopLineNum(void)
 {
     if (!qspRunLine) return 0;
-    return (qspRunCode->IsTopLevel ? qspRunLine->LineNum : qspIntRunTopLineNum);
+    return ((qspRunCode->Flags & QSP_CODE_TOPLEVEL) ? qspRunLine->LineNum : qspIntRunTopLineNum);
 }
 
 int qspGetIntLineNum(void)
 {
     if (!qspRunLine) return 0;
-    return (qspRunCode->IsTopLevel ? 0 : qspRunLine->LineNum);
+    return ((qspRunCode->Flags & QSP_CODE_TOPLEVEL) ? 0 : qspRunLine->LineNum);
 }
 
 void qspSetError(int num)
@@ -44,12 +44,18 @@ void qspSetError(int num)
         qspLastError.IntLineNum = qspGetIntLineNum();
 
         if (qspRunLoc)
-            qspUpdateText(&qspLastError.LocName, qspRunLoc->Name);
+        {
+            if (!qspUpdateText(&qspLastError.LocName, qspRunLoc->Name))
+                return;
+        }
         else
             qspClearText(&qspLastError.LocName);
 
         if (qspRunLine)
-            qspUpdateText(&qspLastError.IntLine, qspRunLine->Str);
+        {
+            if (!qspUpdateText(&qspLastError.IntLine, qspRunLine->Str))
+                return;
+        }
         else
             qspClearText(&qspLastError.IntLine);
     }
@@ -78,6 +84,7 @@ QSPString qspGetErrorDesc(int errorNum)
     switch (errorNum)
     {
     case QSP_ERR_INTERNAL: str = QSP_STATIC_STR(QSP_FMT("Internal error!")); break;
+    case QSP_ERR_MEMORY: str = QSP_STATIC_STR(QSP_FMT("Out of memory!")); break;
     case QSP_ERR_DIVBYZERO: str = QSP_STATIC_STR(QSP_FMT("Division by zero!")); break;
     case QSP_ERR_TYPEMISMATCH: str = QSP_STATIC_STR(QSP_FMT("Type mismatch!")); break;
     case QSP_ERR_CALLDEPTH: str = QSP_STATIC_STR(QSP_FMT("Maximum call depth exceeded!")); break;

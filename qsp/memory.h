@@ -6,6 +6,7 @@
  */
 
 #include "declarations.h"
+#include "errors.h"
 
 #ifndef QSP_MEMORYDEFINES
     #define QSP_MEMORYDEFINES
@@ -31,6 +32,7 @@
     INLINE QSPMemoryChunk *qspAllocateMemChunk(void)
     {
         QSPMemoryChunk *chunk = (QSPMemoryChunk *)malloc(sizeof(QSPMemoryChunk));
+        if (!chunk) return 0;
         chunk->Used = 0;
         chunk->Prev = chunk->Next = 0;
         return chunk;
@@ -46,6 +48,11 @@
             if (!curChunk->Next)
             {
                 QSPMemoryChunk *newChunk = qspAllocateMemChunk();
+                if (!newChunk)
+                {
+                    qspSetError(QSP_ERR_MEMORY);
+                    return 0;
+                }
                 newChunk->Prev = curChunk;
                 curChunk->Next = newChunk;
             }

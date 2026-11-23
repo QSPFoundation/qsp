@@ -45,7 +45,7 @@ void qspInitRuntime(unsigned int seed)
     setlocale(LC_ALL, QSP_LOCALE);
 
     qspNullString = qspStringFromPair(0, 0);
-    qspNullTuple = qspCopyToNewTuple(0, 0);
+    qspNullTuple = qspTupleFromFields(0, 0);
 
     qspIsDebug = QSP_FALSE;
     qspLocationState = 0;
@@ -63,6 +63,7 @@ void qspInitRuntime(unsigned int seed)
     qspInitSymbolClasses();
     qspInitStackAllocator();
     qspInitVars();
+    qspRegisterSpecialVariables();
     qspPrepareExecution(QSP_TRUE);
     qspMemClear(QSP_TRUE);
     qspInitCallbacks();
@@ -77,7 +78,6 @@ void qspTerminateRuntime(void)
     qspUpdateLocation(&qspRunLoc, 0);
     qspTerminateWorld();
     qspTerminateNames();
-    qspTerminateMath();
     qspTerminateStackAllocator();
     qspResetError(QSP_FALSE);
 }
@@ -112,6 +112,7 @@ void qspMemClear(QSP_BOOL toInit)
     qspClearPlayList(toInit);
     qspClearAllRegExps(toInit);
     qspClearAllCodeBlocks(toInit);
+    qspClearAllMathExps(toInit);
     if (!toInit)
     {
         qspReleaseNamesGeneration();
@@ -130,9 +131,8 @@ void qspMemClear(QSP_BOOL toInit)
         qspFreeString(&qspCurInput);
         qspFreeString(&qspViewPath);
     }
-    qspRegisterSpecialVariables();
-    qspCurDesc = qspNewBufString(0, 512);
-    qspCurVars = qspNewBufString(0, 512);
+    qspCurDesc = qspNewBufString(512);
+    qspCurVars = qspNewBufString(512);
     qspCurInput = qspNullString;
     qspViewPath = qspNullString;
 }
@@ -140,10 +140,11 @@ void qspMemClear(QSP_BOOL toInit)
 void qspSetSeed(unsigned int seed)
 {
     int i;
+    unsigned int z;
     /* Prevent the all-zero state */
     for (i = 0; i < 4; ++i)
     {
-        unsigned int z = (seed += 0x9E3779B9U);
+        z = (seed += 0x9E3779B9U);
         z = (z ^ (z >> 16)) * 0x85EBCA6BU;
         z = (z ^ (z >> 13)) * 0xC2B2AE35U;
         qspRandState[i] = z ^ (z >> 16);

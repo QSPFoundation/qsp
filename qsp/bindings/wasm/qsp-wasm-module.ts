@@ -163,7 +163,7 @@ export interface QspWasmModule {
   _QSPGetVarIndexByKey(name: CharsPtr, key: VariantPtr, index: IntPtr): Bool; // index -1 if none
   _QSPGetVarValue(name: CharsPtr, index: number, value: VariantPtr | 0, key: VariantPtr | 0): Bool;
   // Tuple items hold the indices of their names (0 for no name), the names are uppercase
-  _QSPGetNameIndex(name: CharsPtr, toCreate: Bool): number;
+  _QSPGetNameIndex(name: CharsPtr, toIntern: Bool): number;
   _QSPGetName(index: number, res: StringPtr): void;
 
   _QSPExecString(code: CharsPtr, toRefreshUI: Bool): Bool;

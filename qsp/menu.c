@@ -36,14 +36,14 @@ INLINE void qspFreeMenuLocs(QSPString *locs, int count)
 
 void qspStatementShowMenu(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_UNUSED(extArg))
 {
-    QSPVarData *varData;
     QSPVariant *curItem;
     int ind, itemsCount, maxItems;
     QSPListItem menuItems[QSP_MAXMENUITEMS];
     QSPString menuLocs[QSP_MAXMENUITEMS], itemName, itemLocation, itemImage, str;
     QSPTuple tuple;
     QSP_CHAR *pos, *pos2;
-    if (!((varData = qspVarDataByArg(args, QSP_REF_GET, 0)))) return;
+    QSPVarData *varData = qspVarDataByArg(args, QSP_FALSE, 0);
+    if (!varData) return;
     if (count >= 2)
         ind = qspClampNum(QSP_NUM(args[1]), 0, varData->ValsCount);
     else
@@ -66,11 +66,29 @@ void qspStatementShowMenu(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_U
             if (tuple.FieldsCount < 2) break;
             if (tuple.FieldsCount >= 3)
             {
-                itemImage = qspGetVariantAsString(&tuple.Fields[2].Value);
+                if (!qspGetVariantAsString(&tuple.Fields[2].Value, &itemImage))
+                {
+                    qspFreeMenuItems(menuItems, itemsCount);
+                    qspFreeMenuLocs(menuLocs, itemsCount);
+                    return;
+                }
                 if (!qspIsAnyString(itemImage)) qspClearText(&itemImage);
             }
-            itemName = qspGetVariantAsString(&tuple.Fields[0].Value);
-            itemLocation = qspGetVariantAsString(&tuple.Fields[1].Value);
+            if (!qspGetVariantAsString(&tuple.Fields[0].Value, &itemName))
+            {
+                qspFreeString(&itemImage);
+                qspFreeMenuItems(menuItems, itemsCount);
+                qspFreeMenuLocs(menuLocs, itemsCount);
+                return;
+            }
+            if (!qspGetVariantAsString(&tuple.Fields[1].Value, &itemLocation))
+            {
+                qspFreeString(&itemName);
+                qspFreeString(&itemImage);
+                qspFreeMenuItems(menuItems, itemsCount);
+                qspFreeMenuLocs(menuLocs, itemsCount);
+                return;
+            }
             break;
         case QSP_TYPE_STR:
             str = QSP_PSTR(curItem);
@@ -84,15 +102,49 @@ void qspStatementShowMenu(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_U
             }
             if ((pos = qspStrLastChar(qspStringFromPair(str.Str, pos2), QSP_MENUDELIM_CHAR)))
             {
-                itemName = qspCopyToNewText(qspStringFromPair(str.Str, pos));
-                itemLocation = qspCopyToNewText(qspStringFromPair(pos + QSP_STATIC_LEN(QSP_MENUDELIM), pos2));
+                if (!qspCopyToNewText(qspStringFromPair(str.Str, pos), &itemName))
+                {
+                    qspFreeMenuItems(menuItems, itemsCount);
+                    qspFreeMenuLocs(menuLocs, itemsCount);
+                    return;
+                }
+                if (!qspCopyToNewText(qspStringFromPair(pos + QSP_STATIC_LEN(QSP_MENUDELIM), pos2), &itemLocation))
+                {
+                    qspFreeString(&itemName);
+                    qspFreeMenuItems(menuItems, itemsCount);
+                    qspFreeMenuLocs(menuLocs, itemsCount);
+                    return;
+                }
                 itemImage = qspStringFromPair(pos2 + QSP_STATIC_LEN(QSP_MENUDELIM), str.End);
-                itemImage = (qspIsAnyString(itemImage) ? qspCopyToNewText(itemImage) : qspNullString);
+                if (qspIsAnyString(itemImage))
+                {
+                    if (!qspCopyToNewText(itemImage, &itemImage))
+                    {
+                        qspFreeString(&itemName);
+                        qspFreeString(&itemLocation);
+                        qspFreeMenuItems(menuItems, itemsCount);
+                        qspFreeMenuLocs(menuLocs, itemsCount);
+                        return;
+                    }
+                }
+                else
+                    itemImage = qspNullString;
             }
             else
             {
-                itemName = qspCopyToNewText(qspStringFromPair(str.Str, pos2));
-                itemLocation = qspCopyToNewText(qspStringFromPair(pos2 + QSP_STATIC_LEN(QSP_MENUDELIM), str.End));
+                if (!qspCopyToNewText(qspStringFromPair(str.Str, pos2), &itemName))
+                {
+                    qspFreeMenuItems(menuItems, itemsCount);
+                    qspFreeMenuLocs(menuLocs, itemsCount);
+                    return;
+                }
+                if (!qspCopyToNewText(qspStringFromPair(pos2 + QSP_STATIC_LEN(QSP_MENUDELIM), str.End), &itemLocation))
+                {
+                    qspFreeString(&itemName);
+                    qspFreeMenuItems(menuItems, itemsCount);
+                    qspFreeMenuLocs(menuLocs, itemsCount);
+                    return;
+                }
             }
             break;
         }

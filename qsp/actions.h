@@ -35,7 +35,7 @@
     void qspClearAllActions(QSP_BOOL toInit);
     void qspAddAction(QSPString name, QSPString imgPath, QSPCodeBlock *code, int start, int end);
     void qspExecAction(int ind);
-    QSPString qspGetAllActionsAsCode(void);
+    QSP_BOOL qspGetAllActionsAsCode(QSPString *res);
     /* Statements */
     void qspStatementSinglelineAddAct(QSPLineOfCode *line, int statPos, int endPos);
     void qspStatementMultilineAddAct(QSPCodeBlock *code, int lineInd, int endLine);

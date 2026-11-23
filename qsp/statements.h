@@ -7,7 +7,6 @@
 
 #include "declarations.h"
 #include "codetools.h"
-#include "errors.h"
 #include "variant.h"
 
 #ifndef QSP_STATSDEFINES
@@ -36,14 +35,10 @@
         QSP_TINYINT MinArgsCount;
         QSP_TINYINT MaxArgsCount;
         QSP_TINYINT ArgsTypes[QSP_MAXSTATARGS];
+        QSP_TINYINT MultilineStat; /* multiline form of the statement */
+        QSP_TINYINT Flags;
         QSP_STATEMENT Func;
     } QSPStatement;
-
-    enum
-    {
-        QSP_FLOW_EXECUTE,
-        QSP_FLOW_JUMPTOSPECIFIED
-    };
 
     enum
     {
@@ -54,9 +49,13 @@
         QSP_STAT_USERCALL,
         QSP_STAT_END,
         QSP_STAT_LOOP,
+        QSP_STAT_MULTILINELOOP,
         QSP_STAT_IF,
+        QSP_STAT_MULTILINEIF,
         QSP_STAT_ELSE,
+        QSP_STAT_MULTILINEELSE,
         QSP_STAT_ELSEIF,
+        QSP_STAT_MULTILINEELSEIF,
         QSP_STAT_LOCAL,
         QSP_STAT_ALIAS,
         QSP_STAT_SET,
@@ -83,6 +82,7 @@
         QSP_STAT_KILLOBJ,
         QSP_STAT_UNSELECT,
         QSP_STAT_ACT,
+        QSP_STAT_MULTILINEACT,
         QSP_STAT_DELACT,
         QSP_STAT_CLA,
         QSP_STAT_MCLEAR,
@@ -117,6 +117,14 @@
         QSP_STAT_LASTSTATEMENT
     };
 
+    enum
+    {
+        QSP_STATPROP_BLOCKSTART = 1 << 0, /* starts a block */
+        QSP_STATPROP_BLOCKEND = 1 << 1, /* ends a block */
+        QSP_STATPROP_ELSEBRANCH = 1 << 2, /* starts the next branch of the IF block */
+        QSP_STATPROP_COLONREQUIRED = 1 << 3 /* arguments end with a colon */
+    };
+
     extern QSPStatement qspStats[QSP_STAT_LASTSTATEMENT];
     extern QSPStatName qspStatsNames[QSP_STATSLEVELS][QSP_MAXSTATSNAMES];
     extern int qspStatsNamesCounts[QSP_STATSLEVELS];
@@ -124,7 +132,7 @@
 
     /* External functions */
     void qspInitStats(void);
-    QSP_TINYINT qspGetStatArgs(QSPCachedStat *stat, QSPCachedArg *statArgs, QSPVariant *args);
+    QSP_TINYINT qspGetStatArgs(QSP_TINYINT statCode, QSPCachedArg *statArgs, QSP_TINYINT argsCount, QSPVariant *args);
     QSP_BOOL qspExecCode(QSPCodeBlock *code, int startLine, int endLine, QSPString *jumpTo);
     QSP_BOOL qspExecCodeBlockWithLocals(QSPCodeBlock *code, int startLine, int endLine, QSPString *jumpTo);
     void qspExecStringAsCodeWithArgs(QSPString s, QSPVariant *args, QSP_TINYINT count, QSPVariant *res);
@@ -135,11 +143,19 @@
         if (!qspCalculateArgValue(arg, res)) return QSP_FALSE;
         if (QSP_ISDEF(type) && !qspConvertVariantTo(res, type))
         {
-            qspSetError(QSP_ERR_TYPEMISMATCH);
             qspFreeVariant(res);
             return QSP_FALSE;
         }
         return QSP_TRUE;
+    }
+
+    INLINE int qspGetExecutableStatsCount(QSPLineOfCode *line)
+    {
+        int count = line->StatsCount;
+        /* The last statement can be a comment */
+        if (count && line->Stats[count - 1].Stat == QSP_STAT_COMMENT)
+            return count - 1;
+        return count;
     }
 
 #endif

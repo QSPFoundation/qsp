@@ -6,6 +6,7 @@
  */
 
 #include "declarations.h"
+#include "errors.h"
 
 #ifndef QSP_TEXTDEFINES
     #define QSP_TEXTDEFINES
@@ -16,15 +17,17 @@
     #define QSP_HASHSEED 2166136261u
     #define QSP_SLOTSCOUNT(capacity) ((capacity) * 2) /* hash tables are half full at most */
     #define QSP_SLOTSMASK(capacity) (QSP_SLOTSCOUNT(capacity) - 1) /* the capacity has to be a power of 2 */
+    #define QSP_MAX_CAPACITY(itemType, slotType) (QSP_MAX_ITEMS(itemType) < QSP_MAX_ITEMS(slotType) / 2 ? \
+        QSP_MAX_ITEMS(itemType) : QSP_MAX_ITEMS(slotType) / 2)
 
     /* Frequently used classes of characters */
     enum
     {
         QSP_CHAR_SPACE = 1 << 0, /* spaces */
-        QSP_CHAR_QUOT = 1 << 1, /* quotes */
-        QSP_CHAR_DIGIT = 1 << 2, /* digits */
-        QSP_CHAR_DELIM = 1 << 3, /* delimiters */
-        QSP_CHAR_SIMPLEOP = 1 << 4, /* simple math operations */
+        QSP_CHAR_NEWLINE = 1 << 1, /* newlines */
+        QSP_CHAR_QUOT = 1 << 2, /* quotes */
+        QSP_CHAR_DIGIT = 1 << 3, /* digits */
+        QSP_CHAR_DELIM = 1 << 4, /* delimiters */
         QSP_CHAR_LBRACKET = 1 << 5, /* opening brackets of an expression */
         QSP_CHAR_TYPEPREFIX = 1 << 6, /* type prefix */
         QSP_CHAR_FIELDREF = 1 << 7 /* field delimiter */
@@ -43,17 +46,15 @@
 
     /* External functions */
     void qspInitSymbolClasses(void);
-    QSP_CHAR *qspStringToC(QSPString s);
-    QSPString qspConcatText(QSPString val1, QSPString val2);
-    QSPString qspJoinStrs(QSPString *s, int count, QSPString delim);
-    int qspSplitStr(QSPString str, QSPString delim, QSPString **res);
-    void qspCopyStrs(QSPString **dest, QSPString *src, int start, int end);
+    QSP_BOOL qspConcatText(QSPString val1, QSPString val2, QSPString *res);
+    QSP_BOOL qspCopyToNewText(QSPString s, QSPString *res);
+    QSP_BOOL qspCopyStrs(QSPString **dest, QSPString *src, int start, int end);
     void qspFreeStrs(QSPString *strs, int count);
     QSP_BOOL qspIsStrNumber(QSPString s);
     QSP_BIGINT qspStrToNum(QSPString s, QSP_BOOL *isValid);
     QSPString qspNumToStr(QSP_CHAR *buf, QSP_BIGINT val);
-    QSPString qspReplaceText(QSPString txt, QSPString searchTxt, QSPString repTxt, int maxReplacements, QSP_BOOL canReturnSelf);
-    QSPString qspFormatText(QSPString txt);
+    QSP_BOOL qspReplaceText(QSPString txt, QSPString searchTxt, QSPString repTxt, int maxReplacements, QSP_BOOL canReturnSelf, QSPString *res);
+    QSP_BOOL qspFormatText(QSPString txt, QSPString *res);
     int qspToWLower(int);
     int qspToWUpper(int);
 
@@ -127,32 +128,13 @@
         }
     }
 
-    INLINE QSPString qspCopyToText(QSP_CHAR *dest, QSPString s)
+    INLINE QSP_BOOL qspUpdateText(QSPString *dest, QSPString val)
     {
-        int strLen = qspStrLen(s);
-        if (strLen) memcpy(dest, s.Str, strLen * sizeof(QSP_CHAR));
-        return qspStringFromLen(dest, strLen);
-    }
-
-    INLINE QSPString qspCopyToNewText(QSPString s)
-    {
-        int strLen = qspStrLen(s);
-        if (strLen)
-        {
-            QSPString string;
-            QSP_CHAR *destPtr = (QSP_CHAR *)malloc(strLen * sizeof(QSP_CHAR));
-            memcpy(destPtr, s.Str, strLen * sizeof(QSP_CHAR));
-            string.Str = destPtr;
-            string.End = destPtr + strLen;
-            return string;
-        }
-        return qspNullString;
-    }
-
-    INLINE void qspUpdateText(QSPString *dest, QSPString val)
-    {
+        QSPString text;
+        if (!qspCopyToNewText(val, &text)) return QSP_FALSE;
         qspFreeString(dest);
-        *dest = qspCopyToNewText(val);
+        *dest = text;
+        return QSP_TRUE;
     }
 
     INLINE QSPString qspMoveToNewText(QSPString *s)
@@ -187,7 +169,7 @@
     INLINE QSP_BOOL qspSkipSpaces(QSPString *s)
     {
         QSP_CHAR *pos = s->Str, *end = s->End;
-        while (pos < end && qspIsInClass(*pos, QSP_CHAR_SPACE)) ++pos;
+        while (pos < end && qspIsInClass(*pos, QSP_CHAR_SPACE | QSP_CHAR_NEWLINE)) ++pos;
         s->Str = pos;
         return (pos != end);
     }
@@ -195,8 +177,8 @@
     INLINE QSPString qspDelSpc(QSPString s)
     {
         QSP_CHAR *begin = s.Str, *end = s.End;
-        while (begin < end && qspIsInClass(*begin, QSP_CHAR_SPACE)) ++begin;
-        while (begin < end && qspIsInClass(*(end - 1), QSP_CHAR_SPACE)) --end;
+        while (begin < end && qspIsInClass(*begin, QSP_CHAR_SPACE | QSP_CHAR_NEWLINE)) ++begin;
+        while (begin < end && qspIsInClass(*(end - 1), QSP_CHAR_SPACE | QSP_CHAR_NEWLINE)) --end;
         return qspStringFromPair(begin, end);
     }
 
@@ -292,9 +274,10 @@
         }
     }
 
-    INLINE QSPString qspUpperText(QSPString txt)
+    INLINE QSP_BOOL qspUpperText(QSPString txt, QSPString *res)
     {
         /* The text itself when it's uppercase already, otherwise its uppercased copy */
+        QSPString rest, upperTxt;
         QSP_CHAR ch, *pos = txt.Str, *end = txt.End;
         while (pos < end)
         {
@@ -302,16 +285,20 @@
             if (ch != *pos)
             {
                 /* Previous text is uppercase already */
-                QSPString rest, res = qspCopyToNewText(txt);
-                pos = res.Str + (pos - txt.Str);
+                if (!qspCopyToNewText(txt, &upperTxt))
+                    return QSP_FALSE;
+                /* Convert only the rest of the input text */
+                pos = upperTxt.Str + (pos - txt.Str);
                 *pos = ch;
-                rest = qspStringFromPair(pos + 1, res.End);
+                rest = qspStringFromPair(pos + 1, upperTxt.End);
                 qspUpperStr(&rest);
-                return res;
+                *res = upperTxt;
+                return QSP_TRUE;
             }
             ++pos;
         }
-        return txt;
+        *res = txt;
+        return QSP_TRUE;
     }
 
     INLINE int qspStrsPartCompare(QSPString str, QSPString part)
@@ -422,20 +409,12 @@
         return 0;
     }
 
-    INLINE QSPBufString qspNewBufString(int initialCapacity, int capacityIncrement)
+    INLINE QSPBufString qspNewBufString(int capacityIncrement)
     {
         QSPBufString res;
-        if (initialCapacity)
-        {
-            res.Capacity = initialCapacity;
-            res.Str = (QSP_CHAR *)malloc(res.Capacity * sizeof(QSP_CHAR));
-        }
-        else
-        {
-            res.Capacity = 0;
-            res.Str = 0;
-        }
+        res.Str = 0;
         res.Len = 0;
+        res.Capacity = 0;
         res.CapacityIncrement = capacityIncrement;
         return res;
     }
@@ -470,66 +449,49 @@
     INLINE QSP_BOOL qspAddBufText(QSPBufString *dest, QSPString val)
     {
         int valLen = qspStrLen(val);
-        if (valLen)
+        if (!valLen) return QSP_TRUE;
+        if (valLen > dest->Capacity - dest->Len)
         {
-            if (dest->Str)
+            QSP_CHAR *newStr;
+            size_t newCapacity = (size_t)dest->Len + valLen + dest->CapacityIncrement;
+            if (newCapacity > QSP_MAX_ITEMS(QSP_CHAR))
             {
-                if (dest->Len + valLen > dest->Capacity)
-                {
-                    dest->Capacity = dest->Len + valLen + dest->CapacityIncrement;
-                    dest->Str = (QSP_CHAR *)realloc(dest->Str, dest->Capacity * sizeof(QSP_CHAR));
-                }
-                memcpy(dest->Str + dest->Len, val.Str, valLen * sizeof(QSP_CHAR));
-                dest->Len += valLen;
+                qspSetError(QSP_ERR_MEMORY);
+                return QSP_FALSE;
             }
-            else
+            newStr = (QSP_CHAR *)realloc(dest->Str, newCapacity * sizeof(QSP_CHAR));
+            if (!newStr)
             {
-                dest->Capacity = valLen + dest->CapacityIncrement;
-                dest->Str = (QSP_CHAR *)malloc(dest->Capacity * sizeof(QSP_CHAR));
-                memcpy(dest->Str, val.Str, valLen * sizeof(QSP_CHAR));
-                dest->Len = valLen;
+                qspSetError(QSP_ERR_MEMORY);
+                return QSP_FALSE;
             }
-            return QSP_TRUE;
+            dest->Str = newStr;
+            dest->Capacity = (int)newCapacity;
         }
-        return QSP_FALSE;
+        memcpy(dest->Str + dest->Len, val.Str, valLen * sizeof(QSP_CHAR));
+        dest->Len += valLen;
+        return QSP_TRUE;
     }
 
-    INLINE void qspAddBufQuotedText(QSPBufString *dest, QSPString val, QSPString quote)
+    INLINE QSP_BOOL qspAddBufQuotedText(QSPBufString *dest, QSPString val, QSPString quote)
     {
         QSP_CHAR *pos;
         int quoteLen = qspStrLen(quote);
-        qspAddBufText(dest, quote);
+        if (!qspAddBufText(dest, quote))
+            return QSP_FALSE;
         while ((pos = qspStrStr(val, quote)))
         {
             /* Quote in text gets doubled */
             pos += quoteLen;
-            qspAddBufText(dest, qspStringFromPair(val.Str, pos));
-            qspAddBufText(dest, quote);
+            if (!qspAddBufText(dest, qspStringFromPair(val.Str, pos)))
+                return QSP_FALSE;
+            if (!qspAddBufText(dest, quote))
+                return QSP_FALSE;
             val.Str = pos;
         }
-        qspAddBufText(dest, val);
-        qspAddBufText(dest, quote);
-    }
-
-    INLINE void qspAddBufChar(QSPBufString *dest, QSP_CHAR ch)
-    {
-        if (dest->Str)
-        {
-            if (dest->Len + 1 > dest->Capacity)
-            {
-                dest->Capacity = dest->Len + dest->CapacityIncrement + 1;
-                dest->Str = (QSP_CHAR *)realloc(dest->Str, dest->Capacity * sizeof(QSP_CHAR));
-            }
-            dest->Str[dest->Len] = ch;
-            ++dest->Len;
-        }
-        else
-        {
-            dest->Capacity = dest->CapacityIncrement + 1;
-            dest->Str = (QSP_CHAR *)malloc(dest->Capacity * sizeof(QSP_CHAR));
-            dest->Str[0] = ch;
-            dest->Len = 1;
-        }
+        if (!qspAddBufText(dest, val))
+            return QSP_FALSE;
+        return qspAddBufText(dest, quote);
     }
 
     INLINE void qspClearBufString(QSPBufString *s)
@@ -544,10 +506,10 @@
         }
     }
 
-    INLINE void qspUpdateBufString(QSPBufString *buf, QSPString val)
+    INLINE QSP_BOOL qspUpdateBufString(QSPBufString *buf, QSPString val)
     {
         buf->Len = 0; /* assign the whole string */
-        qspAddBufText(buf, val);
+        return qspAddBufText(buf, val);
     }
 
 #endif

@@ -13,18 +13,17 @@
     #define QSP_VARIANTDEFINES
 
     /* External functions */
-    QSPString qspGetVariantAsString(QSPVariant *val);
-    void qspAppendVariantToString(QSPVariant *val, QSPBufString *res);
+    QSP_BOOL qspGetVariantAsString(QSPVariant *val, QSPString *res);
+    QSP_BOOL qspAppendVariantToString(QSPVariant *val, QSPBufString *res);
     QSP_BIGINT qspGetVariantAsNum(QSPVariant *val, QSP_BOOL *isValid);
     QSP_BOOL qspConvertVariantTo(QSPVariant *val, QSP_TINYINT type);
-    QSP_BOOL qspGetLiteralAsRef(QSPVariant *val, QSP_TINYINT type, QSPVariant *res);
-    void qspConvertLiteralTo(QSPVariant *val, QSP_TINYINT type);
+    QSP_BOOL qspConvertLiteralTo(QSPVariant *val, QSP_TINYINT type);
     int qspVariantsCompare(QSPVariant *first, QSPVariant *second);
     QSP_BOOL qspVariantsEqual(QSPVariant *first, QSPVariant *second);
     QSP_BOOL qspVariantKeysEqual(QSPVariant *first, QSPVariant *second);
-    void qspAutoConvertAppend(QSPVariant *arg1, QSPVariant *arg2, QSPVariant *res);
+    QSP_BOOL qspAutoConvertAppend(QSPVariant *arg1, QSPVariant *arg2, QSPVariant *res);
     QSP_BOOL qspAutoConvertCombine(QSPVariant *arg1, QSPVariant *arg2, QSP_CHAR op, QSPVariant *res);
-    void qspMultiplyVariantByNum(QSPVariant *val, QSP_BIGINT num, QSPVariant *res);
+    QSP_BOOL qspMultiplyVariantByNum(QSPVariant *val, QSP_BIGINT num, QSPVariant *res);
     unsigned int qspGetVariantKeyHash(QSPVariant *val);
 
     INLINE void qspFreeVariant(QSPVariant *val)
@@ -110,7 +109,7 @@
         return ret;
     }
 
-    INLINE void qspCopyToNewVariant(QSPVariant *dest, QSPVariant *src)
+    INLINE QSP_BOOL qspCopyToNewVariant(QSPVariant *dest, QSPVariant *src)
     {
         switch (QSP_BASETYPE(dest->Type = src->Type))
         {
@@ -118,14 +117,12 @@
             dest->Val = src->Val;
             break;
         case QSP_TYPE_TUPLE:
-            QSP_PTUPLE(dest) = qspCopyFieldsToNewTuple(QSP_PTUPLE(src).Fields, QSP_PTUPLE(src).FieldsCount);
-            break;
+            return qspCopyToNewTuple(QSP_PTUPLE(src), &QSP_PTUPLE(dest));
         case QSP_TYPE_NUM:
             QSP_PNUM(dest) = QSP_PNUM(src);
             break;
         case QSP_TYPE_STR:
-            QSP_PSTR(dest) = qspCopyToNewText(QSP_PSTR(src));
-            break;
+            return qspCopyToNewText(QSP_PSTR(src), &QSP_PSTR(dest));
         case QSP_TYPE_VARREF:
         case QSP_TYPE_LOCREF:
             dest->Val.Ref = src->Val.Ref;
@@ -134,19 +131,18 @@
             qspInitVariant(dest, src->Type); /* shouldn't happen */
             break;
         }
+        return QSP_TRUE;
     }
 
-    INLINE void qspInitVariantFrom(QSPVariant *dest, QSPVariant *src, QSP_TINYINT baseType)
+    INLINE QSP_BOOL qspInitVariantFrom(QSPVariant *dest, QSPVariant *src, QSP_TINYINT baseType)
     {
         if (src)
         {
             if (!QSP_ISDEF(baseType) || QSP_BASETYPE(src->Type) == baseType)
-            {
-                qspCopyToNewVariant(dest, src);
-                return;
-            }
+                return qspCopyToNewVariant(dest, src);
         }
         qspInitVariant(dest, baseType);
+        return QSP_TRUE;
     }
 
     INLINE void qspApplyTypePrefix(QSPVariant *val, QSP_TINYINT baseType)

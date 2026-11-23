@@ -31,95 +31,89 @@ void qspInitSymbolClasses(void)
         qspAsciiClasses[i] = 0;
 
     qspFillSymbolClass(QSP_CHAR_SPACE, QSP_SPACES);
+    qspFillSymbolClass(QSP_CHAR_NEWLINE, QSP_NEWLINES);
     qspFillSymbolClass(QSP_CHAR_QUOT, QSP_QUOTS);
     qspFillSymbolClass(QSP_CHAR_DIGIT, QSP_DIGITS);
     qspFillSymbolClass(QSP_CHAR_DELIM, QSP_DELIMS);
-    qspFillSymbolClass(QSP_CHAR_SIMPLEOP, QSP_ADD QSP_SUB QSP_DIV QSP_MUL);
     qspFillSymbolClass(QSP_CHAR_LBRACKET, QSP_LCODE QSP_LRBRACK QSP_LSBRACK);
     qspFillSymbolClass(QSP_CHAR_TYPEPREFIX, QSP_TUPLETYPE QSP_NUMTYPE QSP_STRTYPE);
     qspFillSymbolClass(QSP_CHAR_FIELDREF, QSP_FIELDDELIM);
 }
 
-QSP_CHAR *qspStringToC(QSPString s)
+QSP_BOOL qspConcatText(QSPString val1, QSPString val2, QSPString *res)
 {
-    QSP_CHAR *string;
-    int stringLen = qspStrLen(s);
-    string = (QSP_CHAR *)malloc((stringLen + 1) * sizeof(QSP_CHAR));
-    if (stringLen) memcpy(string, s.Str, stringLen * sizeof(QSP_CHAR));
-    string[stringLen] = 0;
-    return string;
-}
-
-QSPString qspConcatText(QSPString val1, QSPString val2)
-{
-    int firstLen = qspStrLen(val1), secondLen = qspStrLen(val2), destLen = firstLen + secondLen;
+    int firstLen = qspStrLen(val1), secondLen = qspStrLen(val2);
+    size_t destLen = (size_t)firstLen + secondLen;
+    if (destLen > QSP_MAX_ITEMS(QSP_CHAR))
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
     if (destLen)
     {
-        QSPString res;
         QSP_CHAR *dest = (QSP_CHAR *)malloc(destLen * sizeof(QSP_CHAR));
+        if (!dest)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return QSP_FALSE;
+        }
         if (firstLen)
             memcpy(dest, val1.Str, firstLen * sizeof(QSP_CHAR));
         if (secondLen)
             memcpy(dest + firstLen, val2.Str, secondLen * sizeof(QSP_CHAR));
-        res.Str = dest;
-        res.End = dest + destLen;
-        return res;
+        res->Str = dest;
+        res->End = dest + destLen;
+        return QSP_TRUE;
     }
-    return qspNullString;
+    *res = qspNullString;
+    return QSP_TRUE;
 }
 
-QSPString qspJoinStrs(QSPString *s, int count, QSPString delim)
+QSP_BOOL qspCopyToNewText(QSPString s, QSPString *res)
 {
-    int i;
-    QSPBufString buf = qspNewBufString(0, 256);
-    for (i = 0; i < count; ++i)
+    int strLen = qspStrLen(s);
+    if (strLen)
     {
-        qspAddBufText(&buf, s[i]);
-        if (i == count - 1) break; /* don't add the delim */
-        qspAddBufText(&buf, delim);
-    }
-    return qspBufStringToString(buf);
-}
-
-int qspSplitStr(QSPString str, QSPString delim, QSPString **res)
-{
-    QSPString newStr, *ret;
-    int count = 0, bufSize = 8, delimLen = qspStrLen(delim);
-    QSP_CHAR *delimPos = qspStrStr(str, delim);
-    ret = (QSPString *)malloc(bufSize * sizeof(QSPString));
-    while (delimPos)
-    {
-        newStr = qspCopyToNewText(qspStringFromPair(str.Str, delimPos));
-        if (count >= bufSize)
+        QSP_CHAR *dest = (QSP_CHAR *)malloc(strLen * sizeof(QSP_CHAR));
+        if (!dest)
         {
-            bufSize = count * 2; /* doubling is safe & efficient on huge data */
-            ret = (QSPString *)realloc(ret, bufSize * sizeof(QSPString));
+            qspSetError(QSP_ERR_MEMORY);
+            return QSP_FALSE;
         }
-        ret[count++] = newStr;
-        str.Str = delimPos + delimLen;
-        delimPos = qspStrStr(str, delim);
+        memcpy(dest, s.Str, strLen * sizeof(QSP_CHAR));
+        res->Str = dest;
+        res->End = dest + strLen;
+        return QSP_TRUE;
     }
-    newStr = qspCopyToNewText(str);
-    if (count >= bufSize)
-        ret = (QSPString *)realloc(ret, (count + 1) * sizeof(QSPString));
-    ret[count++] = newStr;
-    *res = ret;
-    return count;
+    *res = qspNullString;
+    return QSP_TRUE;
 }
 
-void qspCopyStrs(QSPString **dest, QSPString *src, int start, int end)
+QSP_BOOL qspCopyStrs(QSPString **dest, QSPString *src, int start, int end)
 {
     int count = end - start;
     if (src && count)
     {
         int i;
         QSPString *destStrs = (QSPString *)malloc(count * sizeof(QSPString));
+        if (!destStrs)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return QSP_FALSE;
+        }
         for (i = 0; start < end; ++i, ++start)
-            destStrs[i] = qspCopyToNewText(src[start]);
+        {
+            if (!qspCopyToNewText(src[start], destStrs + i))
+            {
+                qspFreeStrs(destStrs, i);
+                return QSP_FALSE;
+            }
+        }
         *dest = destStrs;
     }
     else
         *dest = 0;
+    return QSP_TRUE;
 }
 
 void qspFreeStrs(QSPString *strs, int count)
@@ -230,7 +224,7 @@ QSPString qspNumToStr(QSP_CHAR *buf, QSP_BIGINT val)
     return qspStringFromPair(buf, last);
 }
 
-QSPString qspReplaceText(QSPString txt, QSPString searchTxt, QSPString repTxt, int maxReplacements, QSP_BOOL canReturnSelf)
+QSP_BOOL qspReplaceText(QSPString txt, QSPString searchTxt, QSPString repTxt, int maxReplacements, QSP_BOOL canReturnSelf, QSPString *res)
 {
     if (maxReplacements > 0)
     {
@@ -240,63 +234,100 @@ QSPString qspReplaceText(QSPString txt, QSPString searchTxt, QSPString repTxt, i
             QSP_CHAR *pos = qspStrStr(txt, searchTxt);
             if (pos)
             {
-                QSPBufString res = qspNewBufString(0, 256);
+                QSPBufString buf = qspNewBufString(256);
                 do
                 {
-                    qspAddBufText(&res, qspStringFromPair(txt.Str, pos));
-                    qspAddBufText(&res, repTxt);
+                    if (!qspAddBufText(&buf, qspStringFromPair(txt.Str, pos)))
+                    {
+                        qspFreeBufString(&buf);
+                        return QSP_FALSE;
+                    }
+                    if (!qspAddBufText(&buf, repTxt))
+                    {
+                        qspFreeBufString(&buf);
+                        return QSP_FALSE;
+                    }
                     txt.Str = pos + searchLen;
                     if (--maxReplacements == 0) break;
                     pos = qspStrStr(txt, searchTxt);
                 } while (pos);
-                qspAddBufText(&res, txt);
-                return qspBufStringToString(res);
+                if (!qspAddBufText(&buf, txt))
+                {
+                    qspFreeBufString(&buf);
+                    return QSP_FALSE;
+                }
+                *res = qspBufStringToString(buf);
+                return QSP_TRUE;
             }
         }
     }
-    if (canReturnSelf) return txt;
-    return qspCopyToNewText(txt);
+    if (canReturnSelf)
+    {
+        *res = txt;
+        return QSP_TRUE;
+    }
+    return qspCopyToNewText(txt, res);
 }
 
-QSPString qspFormatText(QSPString txt)
+QSP_BOOL qspFormatText(QSPString txt, QSPString *res)
 {
     QSPVariant val;
-    QSPBufString res;
-    int oldLocationState;
-    QSPString expr, textCopy = qspCopyToNewText(txt);
-    QSP_CHAR *pos = qspStrStr(textCopy, QSP_STATIC_STR(QSP_LSUBEX));
-    if (!pos) return textCopy;
-    /* Expressions get uppercased in place & can release the text, so we work with a copy */
+    QSPBufString buf;
+    QSP_CHAR *pos;
+    QSPString expr, textCopy;
+    if (!qspCopyToNewText(txt, &textCopy))
+        return QSP_FALSE;
+    pos = qspStrStr(textCopy, QSP_STATIC_STR(QSP_LSUBEX));
+    if (!pos)
+    {
+        *res = textCopy;
+        return QSP_TRUE;
+    }
+    /* Expressions can release the text, so we work with a copy */
     txt = textCopy;
-    res = qspNewBufString(64, 128);
-    oldLocationState = qspLocationState;
+    buf = qspNewBufString(128);
     do
     {
-        qspAddBufText(&res, qspStringFromPair(txt.Str, pos));
+        if (!qspAddBufText(&buf, qspStringFromPair(txt.Str, pos)))
+        {
+            qspFreeBufString(&buf);
+            qspFreeString(&textCopy);
+            return QSP_FALSE;
+        }
         txt.Str = pos + QSP_STATIC_LEN(QSP_LSUBEX);
         pos = qspKeywordPos(txt, QSP_STATIC_STR(QSP_RSUBEX), QSP_FALSE);
         if (!pos)
         {
             qspSetError(QSP_ERR_BRACKETNOTFOUND);
-            qspFreeBufString(&res);
+            qspFreeBufString(&buf);
             qspFreeString(&textCopy);
-            return qspNullString;
+            return QSP_FALSE;
         }
         expr = qspStringFromPair(txt.Str, pos);
-        qspPrepareStringToExecution(&expr);
-        val = qspCalculateExprValue(expr);
-        if (qspLocationState != oldLocationState)
+        if (!qspCalculateExprValue(expr, &val))
         {
-            qspFreeBufString(&res);
+            qspFreeBufString(&buf);
             qspFreeString(&textCopy);
-            return qspNullString;
+            return QSP_FALSE;
         }
-        qspAppendVariantToString(&val, &res);
+        if (!qspAppendVariantToString(&val, &buf))
+        {
+            qspFreeVariant(&val);
+            qspFreeBufString(&buf);
+            qspFreeString(&textCopy);
+            return QSP_FALSE;
+        }
         qspFreeVariant(&val);
         txt.Str = pos + QSP_STATIC_LEN(QSP_RSUBEX);
         pos = qspStrStr(txt, QSP_STATIC_STR(QSP_LSUBEX));
     } while (pos);
-    qspAddBufText(&res, txt);
+    if (!qspAddBufText(&buf, txt))
+    {
+        qspFreeBufString(&buf);
+        qspFreeString(&textCopy);
+        return QSP_FALSE;
+    }
     qspFreeString(&textCopy);
-    return qspBufStringToString(res);
+    *res = qspBufStringToString(buf);
+    return QSP_TRUE;
 }

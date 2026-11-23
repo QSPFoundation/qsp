@@ -15,6 +15,9 @@
     #define QSP_MAXMATHOPARGS 20
     #define QSP_MATHSTACKSIZE 30
     #define QSP_MAXMATHITEMS 1000
+    #define QSP_CACHEDEXPRBUCKETS 32
+    #define QSP_MAXCACHEDEXPRBUCKETSIZE 8
+    #define QSP_MAXCACHEDEXPRLEN 1024
 
     /* Helpers */
     #define QSP_TOBOOL(x) ((x) != 0) /* converts a number to a QSP boolean value */
@@ -67,7 +70,21 @@
         QSPVariant *Values;
         int ValsCount;
         int ValsCapacity;
-    } QSPMathExpression;
+        int RefsCount;
+    } QSPMathExp;
+
+    typedef struct
+    {
+        QSPString Text;
+        QSPMathExp *CompiledExp;
+    } QSPCachedMathExp;
+
+    typedef struct
+    {
+        QSPCachedMathExp Exps[QSP_MAXCACHEDEXPRBUCKETSIZE];
+        int ExpsCount;
+        int ExpToEvict;
+    } QSPCachedMathExpsBucket;
 
     enum
     {
@@ -158,10 +175,21 @@
 
     /* External functions */
     void qspInitMath(void);
-    void qspTerminateMath(void);
-    QSPMathExpression *qspCompileMathExpression(QSPString s);
-    void qspFreeMathExpression(QSPMathExpression *expression);
-    QSP_BOOL qspCalculateValue(QSPMathExpression *expression, int itemIndex, QSPVariant *res);
-    QSPVariant qspCalculateExprValue(QSPString expr);
+    QSPMathExp *qspCompileMathExp(QSPString s);
+    void qspFreeMathExp(QSPMathExp *expression);
+    void qspClearAllMathExps(QSP_BOOL toInit);
+    QSP_BOOL qspCalculateValue(QSPMathExp *expression, int itemIndex, QSPVariant *res);
+    QSP_BOOL qspCalculateExprValue(QSPString expr, QSPVariant *res);
+
+    INLINE void qspAcquireMathExp(QSPMathExp *expression)
+    {
+        ++expression->RefsCount;
+    }
+
+    INLINE void qspReleaseMathExp(QSPMathExp *expression)
+    {
+        if (--expression->RefsCount == 0)
+            qspFreeMathExp(expression);
+    }
 
 #endif

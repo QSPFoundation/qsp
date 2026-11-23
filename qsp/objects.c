@@ -22,16 +22,17 @@ int qspCurSelObject = -1;
 
 INLINE int qspObjsGroupCompare(const void *name, const void *compareTo);
 INLINE int qspObjsGroupFloorCompare(const void *name, const void *compareTo);
-INLINE int qspGetObjsGroupIndex(QSPString objName);
+INLINE QSP_BOOL qspGetObjsGroupIndex(QSPString objName, int *res);
 INLINE int qspAddObjsGroup(QSPString objName);
 INLINE void qspRemoveObjsGroupByIndex(int index);
-INLINE void qspRemoveObjectByIndex(int index);
+INLINE QSP_BOOL qspRemoveObjectByIndex(int index);
 INLINE void qspSendObjectsRemovalNotifications(QSPString *objNames, int count);
 INLINE void qspRemoveObjectByIndexWithEvent(int index);
 INLINE void qspClearObjectsByNameWithEvents(QSPString objName, int maxObjects);
 INLINE void qspAddObjectWithEvent(QSPString objName, QSPString objImage, int objInd);
 INLINE void qspUpdateObjsGroup(QSPString objName, QSPString objDesc, QSPString objImage, QSP_BOOL toUpdateImage);
 INLINE void qspResetObjsGroupByIndex(int index);
+INLINE QSP_BOOL qspAppendObjectsAsCode(QSPBufString *res);
 
 INLINE int qspObjsGroupCompare(const void *name, const void *compareTo)
 {
@@ -75,17 +76,23 @@ void qspClearAllObjects(QSP_BOOL toInit)
     qspCurSelObject = -1;
 }
 
-INLINE int qspGetObjsGroupIndex(QSPString objName)
+INLINE QSP_BOOL qspGetObjsGroupIndex(QSPString objName, int *res)
 {
     if (qspCurObjsGroupsCount)
     {
         QSPObjsGroup *objsGroup;
-        QSPString upperName = qspUpperText(objName);
+        QSPString upperName;
+        if (!qspUpperText(objName, &upperName)) return QSP_FALSE;
         objsGroup = (QSPObjsGroup *)bsearch(&upperName, qspCurObjsGroups, qspCurObjsGroupsCount, sizeof(QSPObjsGroup), qspObjsGroupCompare);
         qspFreeNewString(&upperName, &objName);
-        if (objsGroup) return (int)(objsGroup - qspCurObjsGroups);
+        if (objsGroup)
+        {
+            *res = (int)(objsGroup - qspCurObjsGroups);
+            return QSP_TRUE;
+        }
     }
-    return -1;
+    *res = -1;
+    return QSP_TRUE;
 }
 
 INLINE int qspAddObjsGroup(QSPString objName)
@@ -97,7 +104,8 @@ INLINE int qspAddObjsGroup(QSPString objName)
         qspSetError(QSP_ERR_CANTADDOBJECT);
         return -1;
     }
-    objName = qspCopyToNewText(objName);
+    if (!qspCopyToNewText(objName, &objName))
+        return -1;
     qspUpperStr(&objName);
     floorItem = groupsCount - 1;
     if (groupsCount > 0)
@@ -138,12 +146,14 @@ INLINE void qspRemoveObjsGroupByIndex(int index)
     }
 }
 
-INLINE void qspRemoveObjectByIndex(int index)
+INLINE QSP_BOOL qspRemoveObjectByIndex(int index)
 {
     if (index >= 0 && index < qspCurObjsCount)
     {
+        int groupIndex;
         QSPObj *obj = qspCurObjects + index;
-        int groupIndex = qspGetObjsGroupIndex(obj->Name);
+        if (!qspGetObjsGroupIndex(obj->Name, &groupIndex))
+            return QSP_FALSE;
         if (groupIndex >= 0)
         {
             QSPObjsGroup *objsGroup = qspCurObjsGroups + groupIndex;
@@ -157,6 +167,7 @@ INLINE void qspRemoveObjectByIndex(int index)
         memmove(obj, obj + 1, (qspCurObjsCount - index) * sizeof(QSPObj));
         qspCurWindowsChangedState |= QSP_WIN_OBJS;
     }
+    return QSP_TRUE;
 }
 
 INLINE void qspSendObjectsRemovalNotifications(QSPString *objNames, int count)
@@ -185,8 +196,14 @@ INLINE void qspRemoveObjectByIndexWithEvent(int index)
 {
     if (index >= 0 && index < qspCurObjsCount)
     {
-        QSPString objName = qspCopyToNewText(qspCurObjects[index].Name);
-        qspRemoveObjectByIndex(index);
+        QSPString objName;
+        if (!qspCopyToNewText(qspCurObjects[index].Name, &objName))
+            return;
+        if (!qspRemoveObjectByIndex(index))
+        {
+            qspFreeString(&objName);
+            return;
+        }
         qspSendObjectsRemovalNotifications(&objName, 1);
         qspFreeString(&objName);
     }
@@ -199,9 +216,14 @@ void qspClearAllObjectsWithEvents(void)
     {
         int i;
         QSPString *objNames = (QSPString *)malloc(objsCount * sizeof(QSPString));
+        if (!objNames)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return;
+        }
         /* Add objects to the notification list */
         for (i = 0; i < objsCount; ++i)
-            objNames[i] = qspCopyToNewText(qspCurObjects[i].Name);
+            objNames[i] = qspMoveToNewText(&qspCurObjects[i].Name);
         /* Remove all objects */
         qspClearAllObjects(QSP_FALSE);
         qspSendObjectsRemovalNotifications(objNames, objsCount);
@@ -216,15 +238,30 @@ INLINE void qspClearObjectsByNameWithEvents(QSPString objName, int maxObjects)
         QSPBufString buf;
         QSPString bufName, upperName;
         int i, objsCount = 0, objsBufSize = 4;
-        QSPString *objNames = (QSPString *)malloc(objsBufSize * sizeof(QSPString));
+        QSPString *newObjNames, *objNames = (QSPString *)malloc(objsBufSize * sizeof(QSPString));
+        if (!objNames)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return;
+        }
         /* Prepare the name */
-        upperName = qspUpperText(objName);
+        if (!qspUpperText(objName, &upperName))
+        {
+            qspFreeStrs(objNames, objsCount);
+            return;
+        }
         /* Fill the list with objects to remove */
-        buf = qspNewBufString(0, 32);
+        buf = qspNewBufString(32);
         i = 0;
         while (i < qspCurObjsCount && objsCount < maxObjects)
         {
-            qspUpdateBufString(&buf, qspCurObjects[i].Name);
+            if (!qspUpdateBufString(&buf, qspCurObjects[i].Name))
+            {
+                qspFreeNewString(&upperName, &objName);
+                qspFreeBufString(&buf);
+                qspFreeStrs(objNames, objsCount);
+                return;
+            }
             bufName = qspBufStringToString(buf);
             qspUpperStr(&bufName);
             if (qspStrsEqual(bufName, upperName))
@@ -233,11 +270,33 @@ INLINE void qspClearObjectsByNameWithEvents(QSPString objName, int maxObjects)
                 if (objsCount >= objsBufSize)
                 {
                     objsBufSize = objsCount + 8;
-                    objNames = (QSPString *)realloc(objNames, objsBufSize * sizeof(QSPString));
+                    newObjNames = (QSPString *)realloc(objNames, objsBufSize * sizeof(QSPString));
+                    if (!newObjNames)
+                    {
+                        qspSetError(QSP_ERR_MEMORY);
+                        qspFreeNewString(&upperName, &objName);
+                        qspFreeBufString(&buf);
+                        qspFreeStrs(objNames, objsCount);
+                        return;
+                    }
+                    objNames = newObjNames;
                 }
-                objNames[objsCount++] = qspCopyToNewText(qspCurObjects[i].Name);
+                if (!qspCopyToNewText(qspCurObjects[i].Name, objNames + objsCount))
+                {
+                    qspFreeNewString(&upperName, &objName);
+                    qspFreeBufString(&buf);
+                    qspFreeStrs(objNames, objsCount);
+                    return;
+                }
+                ++objsCount;
                 /* Remove the object & don't update the current index as the array shifts */
-                qspRemoveObjectByIndex(i);
+                if (!qspRemoveObjectByIndex(i))
+                {
+                    qspFreeNewString(&upperName, &objName);
+                    qspFreeBufString(&buf);
+                    qspFreeStrs(objNames, objsCount);
+                    return;
+                }
                 continue;
             }
             ++i;
@@ -249,21 +308,26 @@ INLINE void qspClearObjectsByNameWithEvents(QSPString objName, int maxObjects)
     }
 }
 
-int qspObjsCountByName(QSPString objName)
+QSP_BOOL qspObjsCountByName(QSPString objName, int *res)
 {
-    int groupIndex = qspGetObjsGroupIndex(objName);
+    int groupIndex;
+    if (!qspGetObjsGroupIndex(objName, &groupIndex))
+        return QSP_FALSE;
     if (groupIndex >= 0)
     {
         QSPObjsGroup *objsGroup = qspCurObjsGroups + groupIndex;
-        return objsGroup->ObjsCount;
+        *res = objsGroup->ObjsCount;
+        return QSP_TRUE;
     }
-    return 0;
+    *res = 0;
+    return QSP_TRUE;
 }
 
 INLINE void qspAddObjectWithEvent(QSPString objName, QSPString objImage, int objInd)
 {
     int groupIndex;
     QSPObj *obj;
+    QSPString name, image;
     QSPVariant addedObjProps[2];
     if (objInd < 0 || objInd > qspCurObjsCount) return;
     if (qspCurObjsCount == QSP_MAXOBJECTS)
@@ -271,22 +335,39 @@ INLINE void qspAddObjectWithEvent(QSPString objName, QSPString objImage, int obj
         qspSetError(QSP_ERR_CANTADDOBJECT);
         return;
     }
-    if (qspCurSelObject >= objInd) qspCurSelObject = -1;
+    if (!qspCopyToNewText(objName, &name))
+        return;
+    if (!qspCopyToNewText(objImage, &image))
+    {
+        qspFreeString(&name);
+        return;
+    }
     /* Update object group */
-    groupIndex = qspGetObjsGroupIndex(objName);
+    if (!qspGetObjsGroupIndex(objName, &groupIndex))
+    {
+        qspFreeString(&name);
+        qspFreeString(&image);
+        return;
+    }
     if (groupIndex < 0)
     {
         /* Create object group for every object name */
         groupIndex = qspAddObjsGroup(objName);
-        if (groupIndex < 0) return;
+        if (groupIndex < 0)
+        {
+            qspFreeString(&name);
+            qspFreeString(&image);
+            return;
+        }
     }
     qspCurObjsGroups[groupIndex].ObjsCount++;
+    if (qspCurSelObject >= objInd) qspCurSelObject = -1;
     /* Place the object at the specified position */
     obj = qspCurObjects + objInd;
     memmove(obj + 1, obj, (qspCurObjsCount - objInd) * sizeof(QSPObj));
     ++qspCurObjsCount;
-    obj->Name = qspCopyToNewText(objName);
-    obj->Image = qspCopyToNewText(objImage);
+    obj->Name = name;
+    obj->Image = image;
     qspCurWindowsChangedState |= QSP_WIN_OBJS;
     /* Send notification */
     addedObjProps[0] = qspStrVariant(objName, QSP_TYPE_STR);
@@ -296,22 +377,23 @@ INLINE void qspAddObjectWithEvent(QSPString objName, QSPString objImage, int obj
 
 INLINE void qspUpdateObjsGroup(QSPString objName, QSPString objDesc, QSPString objImage, QSP_BOOL toUpdateImage)
 {
+    int groupIndex;
     QSPObjsGroup *objsGroup;
-    int groupIndex = qspGetObjsGroupIndex(objName);
+    if (!qspGetObjsGroupIndex(objName, &groupIndex)) return;
     if (groupIndex < 0) return;
     objsGroup = qspCurObjsGroups + groupIndex;
     if (objsGroup->UpdatedFields & QSP_OBJUPDATED_DESC)
     {
         if (!qspStrsEqual(objsGroup->Desc, objDesc))
         {
-            qspUpdateText(&objsGroup->Desc, objDesc);
+            if (!qspUpdateText(&objsGroup->Desc, objDesc)) return;
             qspCurWindowsChangedState |= QSP_WIN_OBJS;
         }
     }
     else
     {
+        if (!qspUpdateText(&objsGroup->Desc, objDesc)) return;
         objsGroup->UpdatedFields |= QSP_OBJUPDATED_DESC;
-        qspUpdateText(&objsGroup->Desc, objDesc);
         qspCurWindowsChangedState |= QSP_WIN_OBJS;
     }
     if (toUpdateImage)
@@ -320,14 +402,14 @@ INLINE void qspUpdateObjsGroup(QSPString objName, QSPString objDesc, QSPString o
         {
             if (!qspStrsEqual(objsGroup->Image, objImage))
             {
-                qspUpdateText(&objsGroup->Image, objImage);
+                if (!qspUpdateText(&objsGroup->Image, objImage)) return;
                 qspCurWindowsChangedState |= QSP_WIN_OBJS;
             }
         }
         else
         {
+            if (!qspUpdateText(&objsGroup->Image, objImage)) return;
             objsGroup->UpdatedFields |= QSP_OBJUPDATED_IMAGE;
-            qspUpdateText(&objsGroup->Image, objImage);
             qspCurWindowsChangedState |= QSP_WIN_OBJS;
         }
     }
@@ -352,24 +434,28 @@ INLINE void qspResetObjsGroupByIndex(int index)
     }
 }
 
-QSPString qspGetAllObjectsAsCode(void)
+INLINE QSP_BOOL qspAppendObjectsAsCode(QSPBufString *res)
 {
     int i;
     QSPObj *curObj;
     QSPObjsGroup *curObjsGroup;
-    QSPBufString res = qspNewBufString(0, 256);
     /* Add objects */
     curObj = qspCurObjects;
     for (i = qspCurObjsCount; i > 0; --i, ++curObj)
     {
-        qspAddBufText(&res, QSP_STATIC_STR(QSP_FMT("ADDOBJ ")));
-        qspAddBufQuotedText(&res, curObj->Name, QSP_STATIC_STR(QSP_DEFQUOT));
+        if (!qspAddBufText(res, QSP_STATIC_STR(QSP_FMT("ADDOBJ "))))
+            return QSP_FALSE;
+        if (!qspAddBufQuotedText(res, curObj->Name, QSP_STATIC_STR(QSP_DEFQUOT)))
+            return QSP_FALSE;
         if (curObj->Image.Str)
         {
-            qspAddBufText(&res, QSP_STATIC_STR(QSP_FMT(", ")));
-            qspAddBufQuotedText(&res, curObj->Image, QSP_STATIC_STR(QSP_DEFQUOT));
+            if (!qspAddBufText(res, QSP_STATIC_STR(QSP_FMT(", "))))
+                return QSP_FALSE;
+            if (!qspAddBufQuotedText(res, curObj->Image, QSP_STATIC_STR(QSP_DEFQUOT)))
+                return QSP_FALSE;
         }
-        qspAddBufText(&res, QSP_STATIC_STR(QSP_STRSDELIM));
+        if (!qspAddBufText(res, QSP_STATIC_STR(QSP_STRSDELIM)))
+            return QSP_FALSE;
     }
     /* Update object groups */
     curObjsGroup = qspCurObjsGroups;
@@ -378,27 +464,48 @@ QSPString qspGetAllObjectsAsCode(void)
         /* Check for updates since object groups exist even for unmodified objects */
         if (curObjsGroup->UpdatedFields)
         {
-            qspAddBufText(&res, QSP_STATIC_STR(QSP_FMT("MODOBJ ")));
-            qspAddBufQuotedText(&res, curObjsGroup->Name, QSP_STATIC_STR(QSP_DEFQUOT));
-            qspAddBufText(&res, QSP_STATIC_STR(QSP_FMT(", ")));
-            qspAddBufQuotedText(&res, curObjsGroup->Desc, QSP_STATIC_STR(QSP_DEFQUOT));
+            if (!qspAddBufText(res, QSP_STATIC_STR(QSP_FMT("MODOBJ "))))
+                return QSP_FALSE;
+            if (!qspAddBufQuotedText(res, curObjsGroup->Name, QSP_STATIC_STR(QSP_DEFQUOT)))
+                return QSP_FALSE;
+            if (!qspAddBufText(res, QSP_STATIC_STR(QSP_FMT(", "))))
+                return QSP_FALSE;
+            if (!qspAddBufQuotedText(res, curObjsGroup->Desc, QSP_STATIC_STR(QSP_DEFQUOT)))
+                return QSP_FALSE;
             if (curObjsGroup->UpdatedFields & QSP_OBJUPDATED_IMAGE)
             {
-                qspAddBufText(&res, QSP_STATIC_STR(QSP_FMT(", ")));
-                qspAddBufQuotedText(&res, curObjsGroup->Image, QSP_STATIC_STR(QSP_DEFQUOT));
+                if (!qspAddBufText(res, QSP_STATIC_STR(QSP_FMT(", "))))
+                    return QSP_FALSE;
+                if (!qspAddBufQuotedText(res, curObjsGroup->Image, QSP_STATIC_STR(QSP_DEFQUOT)))
+                    return QSP_FALSE;
             }
-            qspAddBufText(&res, QSP_STATIC_STR(QSP_STRSDELIM));
+            if (!qspAddBufText(res, QSP_STATIC_STR(QSP_STRSDELIM)))
+                return QSP_FALSE;
         }
     }
-    return qspBufStringToString(res);
+    return QSP_TRUE;
+}
+
+QSP_BOOL qspGetAllObjectsAsCode(QSPString *res)
+{
+    QSPBufString buf = qspNewBufString(256);
+    if (!qspAppendObjectsAsCode(&buf))
+    {
+        qspFreeBufString(&buf);
+        return QSP_FALSE;
+    }
+    *res = qspBufStringToString(buf);
+    return QSP_TRUE;
 }
 
 QSP_BOOL qspGetObjectInfoByIndex(int index, QSPObjectItem *info)
 {
     if (index >= 0 && index < qspCurObjsCount)
     {
+        int groupIndex;
         QSPObj *obj = qspCurObjects + index;
-        int groupIndex = qspGetObjsGroupIndex(obj->Name);
+        if (!qspGetObjsGroupIndex(obj->Name, &groupIndex))
+            return QSP_FALSE;
         if (groupIndex >= 0)
         {
             QSPObjsGroup *objsGroup = qspCurObjsGroups + groupIndex;
@@ -467,7 +574,8 @@ void qspStatementResetObj(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_U
     int groupIndex;
     if (count)
     {
-        groupIndex = qspGetObjsGroupIndex(QSP_STR(args[0]));
+        if (!qspGetObjsGroupIndex(QSP_STR(args[0]), &groupIndex))
+            return;
         qspResetObjsGroupByIndex(groupIndex);
     }
     else

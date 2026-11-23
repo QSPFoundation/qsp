@@ -22,7 +22,7 @@ QSP {
        ====================
     */
 
-    locationBlock      = startOfLoc (~endLocMarker statementGroup)* endOfLoc
+    locationBlock      = startOfLoc statementGroup* endOfLoc
 
     startOfLoc         = startLocMarker space* locName space* newline
     locName            = locNameChar+ (space+ locNameChar+)*
@@ -43,7 +43,7 @@ QSP {
        ====================
     */
 
-    statementGroup       = ws (multiLineBlock | singleLineBlock | newline)
+    statementGroup       = ~endLocMarker ws (multiLineBlock | singleLineBlock | newline)
 
     singleLineBlock      = singleLineGroup ws (newline | &end)
     singleLineGroup      = singleLineStatements | statementSeparators
@@ -406,10 +406,10 @@ QSP {
 
     typePrefix          = "#" | "$" | "%"
     newline             = "\n" | "\r\n"
-    lineContinuation    = space "_" newline
+    lineContinuation    = space "_" space* newline ~endLocMarker
     statementSeparator  = "&"
     ws                  = (lineContinuation | space)*
-    mws                 = (space | newline)*
+    mws                 = (lineContinuation | space | newline ~endLocMarker)*
 
     /* ====================
        KEYWORDS

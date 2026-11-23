@@ -68,13 +68,6 @@
         QSPField *Fields;
     } QSPResolvedTarget;
 
-    enum
-    {
-        QSP_REF_GET,
-        QSP_REF_GETORCREATE,
-        QSP_REF_GETSILENTLY /* no errors reported */
-    };
-
     extern QSPVar *qspGlobalVars; /* hash table by name indices, QSP_SLOTSCOUNT(qspGlobalVarsCapacity) entries */
     extern int qspGlobalVarsCount;
     extern int qspGlobalVarsCapacity; /* has to be a power of 2 */
@@ -92,40 +85,40 @@
     int qspAllocateLocalScope(void);
     void qspReleaseLocalScope(int oldLocalScopeBase);
     QSPVarData *qspAddGlobalVarByName(QSPString name);
-    int qspAllocateLocalScopeWithArgs(QSPVariant *args, int count, QSP_BOOL toMove);
-    void qspSetArgs(QSPVariant *args, int count);
+    QSP_BOOL qspAllocateLocalScopeWithArgs(QSPVariant *args, int count, QSP_BOOL toMove, int *oldLocalScopeBase);
+    QSP_BOOL qspSetArgs(QSPVariant *args, int count);
     QSP_BOOL qspApplyResult(QSPVariant *res);
     int qspHideLocalVars(void);
     void qspRestoreHiddenLocalVars(int oldLocalVarsBase);
     void qspClearHiddenLocalVars(int oldLocalVarsBase);
-    QSPVarData *qspVarDataByName(QSPString name, QSP_TINYINT mode, QSP_TINYINT *varType);
-    QSPVarData *qspVarDataByArg(QSPVariant *arg, QSP_TINYINT mode, QSP_TINYINT *varType);
-    int qspGetVarNameIndex(QSPString name, QSP_TINYINT *varType);
-    int qspGetLiteralVarNameIndex(QSPVariant *val, QSP_TINYINT *varType);
+    QSP_BOOL qspFindVarDataByName(QSPString name, QSPVarData **res);
+    QSPVarData *qspVarDataByArg(QSPVariant *arg, QSP_BOOL toCreate, QSP_TINYINT *varType);
+    QSP_BOOL qspGetExactVarNameIndex(QSPString name, QSP_BOOL toIntern, QSP_TINYINT *varType, int *nameIndex);
+    QSP_BOOL qspGetVarNameIndexByArg(QSPVariant *arg, QSP_BOOL toIntern, QSP_TINYINT *varType, int *nameIndex);
     QSPVarKey *qspAddVarKey(QSPVarData *varData, unsigned int hash, int valIndex);
     int qspGetVarKeyIndex(QSPVarData *varData, int valIndex);
-    int qspGetVarItemIndex(QSPVarData *varData, QSPVariant index, QSP_BOOL toCreate);
-    void qspGetVarValueByIndex(int nameIndex, QSP_TINYINT varType, QSPVariant index, QSPVariant *res);
-    void qspGetFirstVarValue(int nameIndex, QSP_TINYINT varType, QSPVariant *res);
-    void qspGetLastVarValue(int nameIndex, QSP_TINYINT varType, QSPVariant *res);
-    void qspGetVarFieldValueByIndex(int nameIndex, QSP_TINYINT varType, QSPVariant index, QSPField *fields, int count, QSPVariant *res);
-    void qspGetFirstVarFieldValue(int nameIndex, QSP_TINYINT varType, QSPField *fields, int count, QSPVariant *res);
-    void qspGetLastVarFieldValue(int nameIndex, QSP_TINYINT varType, QSPField *fields, int count, QSPVariant *res);
-    void qspGetVarValueByArg(QSPVariant *arg, QSPVariant index, QSPVariant *res);
-    QSP_BOOL qspGetFieldNameIndex(QSPString name, QSP_TINYINT mode, int *nameIndex);
+    int qspGetVarItemIndex(QSPVarData *varData, QSPVariant index);
+    QSP_BOOL qspGetVarValueByIndex(int nameIndex, QSP_TINYINT varType, QSPVariant index, QSPVariant *res);
+    QSP_BOOL qspGetFirstVarValue(int nameIndex, QSP_TINYINT varType, QSPVariant *res);
+    QSP_BOOL qspGetLastVarValue(int nameIndex, QSP_TINYINT varType, QSPVariant *res);
+    QSP_BOOL qspGetVarFieldValueByIndex(int nameIndex, QSP_TINYINT varType, QSPVariant index, QSPField *fields, int count, QSPVariant *res);
+    QSP_BOOL qspGetFirstVarFieldValue(int nameIndex, QSP_TINYINT varType, QSPField *fields, int count, QSPVariant *res);
+    QSP_BOOL qspGetLastVarFieldValue(int nameIndex, QSP_TINYINT varType, QSPField *fields, int count, QSPVariant *res);
+    QSP_BOOL qspGetVarValueByArg(QSPVariant *arg, QSPVariant index, QSPVariant *res);
+    QSP_BOOL qspGetFieldNameIndex(QSPString name, QSP_BOOL toIntern, int *nameIndex);
     QSP_BOOL qspInitPlainField(QSPField *field, QSPString name);
     QSP_BOOL qspInitQuotedField(QSPField *field, QSPString name, QSP_TINYINT fieldType);
     QSP_BOOL qspParseFieldName(QSPString *s, QSPField *field, QSPString *code);
     int qspParseFieldsPath(QSPString *s, QSP_TINYINT varType, QSPField *fields, QSPString *dynamicNames);
-    int qspGetFieldsFromPath(QSPTuple path, QSPField *fields, QSP_TINYINT mode);
-    void qspGetVarFieldValueByArg(QSPVariant *arg, QSPVariant index, QSPTuple path, QSPVariant *res);
-    QSPString qspGetVarStrValue(QSPString name, int valIndex);
-    QSP_BIGINT qspGetVarNumValue(QSPString name, int valIndex);
-    QSPTuple qspCopyArrayToNewTuple(QSPVarData *src, int start, int count);
+    int qspGetFieldsFromPath(QSPTuple path, QSPField *fields, QSP_BOOL toIntern);
+    QSP_BOOL qspGetVarFieldValueByArg(QSPVariant *arg, QSPVariant index, QSPTuple path, QSPVariant *res);
+    QSP_BOOL qspGetVarStrValue(QSPString name, int valIndex, QSPString *res);
+    QSP_BOOL qspGetVarNumValue(QSPString name, int valIndex, QSP_BIGINT *res);
+    QSP_BOOL qspCopyArrayToTuple(QSPVarData *src, int start, int count, QSPTuple *res);
     int qspArraySizeByArg(QSPVariant *arg);
     int qspArrayPosByArg(QSPVariant *arg, QSPVariant *val, int ind);
     int qspArrayPosRegExpByArg(QSPVariant *arg, QSPString regExpStr, int ind);
-    QSPVariant qspArrayMinMaxItemByArg(QSPVariant *arg, QSP_BOOL isMin);
+    QSP_BOOL qspArrayMinMaxItemByArg(QSPVariant *arg, QSP_BOOL isMin, QSPVariant *res);
     /* Statements */
     void qspStatementSetVarsValues(QSPCachedStat *stat);
     void qspStatementLocal(QSPCachedStat *stat);

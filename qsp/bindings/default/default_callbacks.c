@@ -295,23 +295,20 @@ QSPString qspCallInputBox(QSPString text)
     /* Get input from the user */
     if (qspCallbacks[QSP_CALL_INPUTBOX])
     {
-        const int maxLen = 511;
-        QSPCallState state;
+        QSP_CHAR buffer[512];
         QSPString res;
-        QSP_CHAR *buffer;
+        QSPCallState state;
+        const int maxLen = sizeof(buffer) / sizeof(QSP_CHAR) - 1;
         qspPrepareCallback(&state, QSP_TRUE);
 
-        buffer = (QSP_CHAR *)malloc((maxLen + 1) * sizeof(QSP_CHAR));
         *buffer = 0;
         qspCallbacks[QSP_CALL_INPUTBOX](text, buffer, maxLen);
         buffer[maxLen] = 0;
-        res = qspStringFromC(buffer);
 
         if (!qspFinalizeCallback(&state, QSP_FALSE))
-        {
-            qspFreeString(&res);
             return qspNullString;
-        }
+        if (!qspCopyToNewText(qspStringFromC(buffer), &res))
+            return qspNullString;
         return res;
     }
     return qspNullString;
@@ -322,23 +319,20 @@ QSPString qspCallVersion(QSPString param)
     /* Get info from the player */
     if (qspCallbacks[QSP_CALL_VERSION])
     {
-        const int maxLen = 511;
-        QSPCallState state;
+        QSP_CHAR buffer[512];
         QSPString res;
-        QSP_CHAR *buffer;
+        QSPCallState state;
+        const int maxLen = sizeof(buffer) / sizeof(QSP_CHAR) - 1;
         qspPrepareCallback(&state, QSP_FALSE);
 
-        buffer = (QSP_CHAR *)malloc((maxLen + 1) * sizeof(QSP_CHAR));
         *buffer = 0;
         qspCallbacks[QSP_CALL_VERSION](param, buffer, maxLen);
         buffer[maxLen] = 0;
-        res = qspStringFromC(buffer);
 
         if (!qspFinalizeCallback(&state, QSP_FALSE))
-        {
-            qspFreeString(&res);
             return qspNullString;
-        }
+        if (!qspCopyToNewText(qspStringFromC(buffer), &res))
+            return qspNullString;
         return res;
     }
     return qspNullString;

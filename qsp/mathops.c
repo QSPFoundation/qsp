@@ -28,6 +28,8 @@ QSPMathOpName qspOpsNames[QSP_MATHOPSLEVELS][QSP_MAXMATHOPSNAMES];
 int qspOpsNamesCounts[QSP_MATHOPSLEVELS];
 int qspOpMaxLen = 0;
 
+QSPCachedMathExpsBucket qspCachedMathExps[QSP_CACHEDEXPRBUCKETS];
+
 INLINE void qspAddOperation(QSP_TINYINT opCode, QSP_TINYINT priority, QSP_FUNCTION func, QSP_TINYINT resType, QSP_TINYINT minArgs, int maxArgs, ...);
 INLINE void qspAddOpName(QSP_TINYINT opCode, QSP_CHAR *opName, int level, QSP_BOOL hasTypePrefix);
 INLINE int qspMathOpsCompare(const void *opName1, const void *opName2);
@@ -35,32 +37,34 @@ INLINE int qspMathOpStringFullCompare(const void *name, const void *compareTo);
 INLINE int qspMathOpStringCompare(const void *name, const void *compareTo);
 INLINE QSP_TINYINT qspFunctionOpCode(QSPString funName, QSP_TINYINT *varType);
 INLINE QSP_TINYINT qspOperatorOpCode(QSPString *expr);
-INLINE QSPString qspGetCodeBlock(QSPString *expr);
+INLINE QSP_BOOL qspGetCodeBlock(QSPString *expr, QSPString *res);
 INLINE QSP_BOOL qspParseRecordName(QSPString *s, QSPField *field, QSPString *code);
 INLINE QSPMathLevel *qspPushOperationToStack(QSPMathLevel *levels, int *opSp, QSP_TINYINT opCode, QSP_TINYINT varType);
-INLINE int qspStoreValue(QSPMathExpression *expression, QSPVariant v);
-INLINE QSPMathCompiledOp *qspAppendOperationToCompiled(QSPMathExpression *expression, QSP_TINYINT opCode, QSP_TINYINT argsCount, QSP_TINYINT varType);
-INLINE QSPMathCompiledOp *qspAppendValueToCompiled(QSPMathExpression *expression, QSP_TINYINT opCode, QSPVariant v);
-INLINE QSPMathCompiledOp *qspAppendVarItemToCompiled(QSPMathExpression *expression, QSP_TINYINT opCode, int nameIndex, QSP_TINYINT varType);
-INLINE QSP_BOOL qspStartFormatPart(QSPMathExpression *expression, QSP_TINYINT *partsCount);
-INLINE QSP_BOOL qspAppendFormatText(QSPMathExpression *expression, QSPString text, QSP_TINYINT *partsCount);
-INLINE QSP_BOOL qspAppendFormatToCompiled(QSPMathExpression *expression, QSPString text);
-INLINE QSP_BOOL qspAppendRecordFieldToCompiled(QSPMathExpression *expression, QSPMathLevel *level, QSPField *field, QSPString code);
-INLINE QSP_BOOL qspAppendTupleToCompiled(QSPMathExpression *expression, QSPMathLevel *level);
-INLINE QSP_TINYINT qspPrepareFieldsOperation(QSPMathExpression *expression, int groupEnd, QSP_TINYINT *varType);
-INLINE QSP_BOOL qspAppendFieldsToCompiled(QSPMathExpression *expression, QSP_TINYINT opCode, QSP_TINYINT varType, QSPField *fields, QSPString *dynamicNames, int count);
-INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExpression *expression, QSPString s);
-INLINE void qspConvertLiteralArgs(QSPMathExpression *expression);
-INLINE int qspSkipMathValue(QSPMathExpression *expression, int itemIndex);
-INLINE QSP_BOOL qspCalculateArgumentValue(QSPMathExpression *expression, int itemIndex, QSP_TINYINT type, QSPVariant *res);
-INLINE QSP_BOOL qspCalculateFormatValue(QSPMathExpression *expression, int *argIndices, QSP_TINYINT argsCount, QSPVariant *res);
-INLINE QSP_BOOL qspCalculateDynamicNames(QSPMathExpression *expression, QSPTuple names, int *argIndices, QSPField *fields);
-INLINE QSP_BOOL qspCalculateDynamicFieldValue(QSPMathExpression *expression, QSPMathCompiledOp *item, int *argIndices, QSPVariant *res);
-INLINE QSP_BOOL qspCalculateDynamicInlineFieldValue(QSPMathExpression *expression, QSPMathCompiledOp *item, int *argIndices, QSPVariant *res);
-INLINE QSP_BOOL qspCalculateStaticFieldValue(QSPMathExpression *expression, QSPMathCompiledOp *item, int baseIndex, QSPVariant *res);
-INLINE QSP_BOOL qspCalculateStaticInlineFieldValue(QSPMathExpression *expression, QSPMathCompiledOp *item, int baseIndex, QSPVariant *res);
+INLINE QSP_BOOL qspStoreValue(QSPMathExp *expression, QSPVariant v, unsigned short *res);
+INLINE QSPMathCompiledOp *qspAppendOperationToCompiled(QSPMathExp *expression, QSP_TINYINT opCode, QSP_TINYINT argsCount, QSP_TINYINT varType);
+INLINE QSPMathCompiledOp *qspAppendValueToCompiled(QSPMathExp *expression, QSP_TINYINT opCode, QSPVariant v);
+INLINE QSPMathCompiledOp *qspAppendVarItemToCompiled(QSPMathExp *expression, QSP_TINYINT opCode, int nameIndex, QSP_TINYINT varType);
+INLINE QSP_BOOL qspStartFormatPart(QSPMathExp *expression, QSP_TINYINT *partsCount);
+INLINE QSP_BOOL qspAppendFormatText(QSPMathExp *expression, QSPString text, QSP_TINYINT *partsCount);
+INLINE QSP_BOOL qspAppendFormatToCompiled(QSPMathExp *expression, QSPString text);
+INLINE QSP_BOOL qspAppendRecordFieldToCompiled(QSPMathExp *expression, QSPMathLevel *level, QSPField *field, QSPString code);
+INLINE QSP_BOOL qspAppendTupleToCompiled(QSPMathExp *expression, QSPMathLevel *level);
+INLINE QSP_TINYINT qspPrepareFieldsOperation(QSPMathExp *expression, int groupEnd, QSP_TINYINT *varType);
+INLINE QSP_BOOL qspAppendFieldsToCompiled(QSPMathExp *expression, QSP_TINYINT opCode, QSP_TINYINT varType, QSPField *fields, QSPString *dynamicNames, int count);
+INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExp *expression, QSPString s);
+INLINE QSP_BOOL qspConvertLiteralArgs(QSPMathExp *expression);
+INLINE int qspSkipMathValue(QSPMathExp *expression, int itemIndex);
+INLINE QSP_BOOL qspCalculateArgumentValue(QSPMathExp *expression, int itemIndex, QSP_TINYINT type, QSPVariant *res);
+INLINE QSP_BOOL qspCalculateFormatValue(QSPMathExp *expression, int *argIndices, QSP_TINYINT argsCount, QSPVariant *res);
+INLINE QSP_BOOL qspCalculateDynamicNames(QSPMathExp *expression, QSPTuple names, int *argIndices, QSPField *fields);
+INLINE QSP_BOOL qspCalculateDynamicFieldValue(QSPMathExp *expression, QSPMathCompiledOp *item, int *argIndices, QSPVariant *res);
+INLINE QSP_BOOL qspCalculateDynamicInlineFieldValue(QSPMathExp *expression, QSPMathCompiledOp *item, int *argIndices, QSPVariant *res);
+INLINE QSP_BOOL qspCalculateStaticFieldValue(QSPMathExp *expression, QSPMathCompiledOp *item, int baseIndex, QSPVariant *res);
+INLINE QSP_BOOL qspCalculateStaticInlineFieldValue(QSPMathExp *expression, QSPMathCompiledOp *item, int baseIndex, QSPVariant *res);
 INLINE QSP_BOOL qspConvertRecordValues(QSPVariant *values, QSPField *fields, int count);
-INLINE QSPTuple qspMoveToNewRecord(QSPVariant *values, int count, QSPTuple names);
+INLINE QSP_BOOL qspMoveValuesToRecord(QSPVariant *values, int count, QSPTuple names, QSPTuple *res);
+INLINE QSP_BOOL qspCompileMathExpFromText(QSPString s, QSPMathExp **res);
+INLINE QSP_BOOL qspGetCachedMathExp(QSPString s, QSPMathExp **res);
 INLINE void qspFunctionLen(QSPVariant *args, QSP_TINYINT count, QSPVariant *res);
 INLINE void qspFunctionIsNum(QSPVariant *args, QSP_TINYINT count, QSPVariant *res);
 INLINE void qspFunctionStrComp(QSPVariant *args, QSP_TINYINT count, QSPVariant *res);
@@ -99,13 +103,13 @@ INLINE void qspAddOperation(QSP_TINYINT opCode, QSP_TINYINT priority, QSP_FUNCTI
         int i;
         va_list marker;
         QSP_BOOL hasTypedArgs = QSP_FALSE, isFinished = QSP_FALSE;
-        QSP_TINYINT lastType = QSP_TYPE_UNDEF;
+        QSP_TINYINT curType, lastType = QSP_TYPE_UNDEF;
         va_start(marker, maxArgs);
         for (i = 0; i < maxArgs; ++i)
         {
             if (!isFinished)
             {
-                QSP_TINYINT curType = (QSP_TINYINT)va_arg(marker, int);
+                curType = (QSP_TINYINT)va_arg(marker, int);
                 if (curType == QSP_TYPE_TERM)
                     isFinished = QSP_TRUE; /* use lastType for the rest of arguments */
                 else
@@ -127,7 +131,7 @@ INLINE void qspAddOpName(QSP_TINYINT opCode, QSP_CHAR *opName, int level, QSP_BO
     if (nameLen > qspOpMaxLen) qspOpMaxLen = nameLen;
 
     itemInd = qspOpsNamesCounts[level]++;
-    qspOpsNames[level][itemInd].Name = qspCopyToNewText(name);
+    qspOpsNames[level][itemInd].Name = name;
     qspOpsNames[level][itemInd].Code = opCode;
     qspOpsNames[level][itemInd].HasTypePrefix = hasTypePrefix;
 }
@@ -339,17 +343,6 @@ void qspInitMath(void)
         qsort(qspOpsNames[i], qspOpsNamesCounts[i], sizeof(QSPMathOpName), qspMathOpsCompare);
 }
 
-void qspTerminateMath(void)
-{
-    int i, j, count;
-    for (i = 0; i < QSP_MATHOPSLEVELS; ++i)
-    {
-        count = qspOpsNamesCounts[i];
-        for (j = 0; j < count; ++j)
-            qspFreeString(&qspOpsNames[i][j].Name);
-    }
-}
-
 INLINE QSP_TINYINT qspFunctionOpCode(QSPString funName, QSP_TINYINT *varType)
 {
     QSPMathOpName *name;
@@ -398,17 +391,18 @@ INLINE QSP_TINYINT qspOperatorOpCode(QSPString *expr)
     return QSP_OP_UNKNOWN;
 }
 
-INLINE QSPString qspGetCodeBlock(QSPString *expr)
+INLINE QSP_BOOL qspGetCodeBlock(QSPString *expr, QSPString *res)
 {
     QSP_CHAR *endPos, *startPos = expr->Str;
     endPos = qspDelimPos(*expr, QSP_RCODE_CHAR);
     if (!endPos)
     {
         qspSetError(QSP_ERR_QUOTNOTFOUND);
-        return qspNullString;
+        return QSP_FALSE;
     }
     expr->Str = endPos + QSP_STATIC_LEN(QSP_RCODE);
-    return qspStringFromPair(startPos + QSP_STATIC_LEN(QSP_LCODE), endPos);
+    *res = qspStringFromPair(startPos + QSP_STATIC_LEN(QSP_LCODE), endPos);
+    return QSP_TRUE;
 }
 
 INLINE QSP_BOOL qspParseRecordName(QSPString *s, QSPField *field, QSPString *code)
@@ -439,21 +433,30 @@ INLINE QSPMathLevel *qspPushOperationToStack(QSPMathLevel *levels, int *opSp, QS
     return level;
 }
 
-INLINE int qspStoreValue(QSPMathExpression *expression, QSPVariant v)
+INLINE QSP_BOOL qspStoreValue(QSPMathExp *expression, QSPVariant v, unsigned short *res)
 {
     int valueIndex = expression->ValsCount;
     if (valueIndex >= expression->ValsCapacity)
     {
-        expression->ValsCapacity = valueIndex + 8;
-        expression->Values = (QSPVariant *)realloc(expression->Values, expression->ValsCapacity * sizeof(QSPVariant));
+        QSPVariant *newValues;
+        int newCapacity = valueIndex + 8;
+        newValues = (QSPVariant *)realloc(expression->Values, newCapacity * sizeof(QSPVariant));
+        if (!newValues)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return QSP_FALSE;
+        }
+        expression->Values = newValues;
+        expression->ValsCapacity = newCapacity;
     }
     expression->Values[valueIndex] = v;
     ++expression->ValsCount;
-    return valueIndex;
+    *res = (unsigned short)valueIndex;
+    return QSP_TRUE;
 }
 
 /* N.B. We can safely add operations with the highest priority directly to the output w/o intermediate stack */
-INLINE QSPMathCompiledOp *qspAppendOperationToCompiled(QSPMathExpression *expression, QSP_TINYINT opCode, QSP_TINYINT argsCount, QSP_TINYINT varType)
+INLINE QSPMathCompiledOp *qspAppendOperationToCompiled(QSPMathExp *expression, QSP_TINYINT opCode, QSP_TINYINT argsCount, QSP_TINYINT varType)
 {
     QSPMathCompiledOp *compiledOp;
     int opIndex = expression->ItemsCount;
@@ -464,8 +467,16 @@ INLINE QSPMathCompiledOp *qspAppendOperationToCompiled(QSPMathExpression *expres
     }
     if (opIndex >= expression->ItemsCapacity)
     {
-        expression->ItemsCapacity = opIndex + 16;
-        expression->CompItems = (QSPMathCompiledOp *)realloc(expression->CompItems, expression->ItemsCapacity * sizeof(QSPMathCompiledOp));
+        QSPMathCompiledOp *newItems;
+        int newCapacity = opIndex + 16;
+        newItems = (QSPMathCompiledOp *)realloc(expression->CompItems, newCapacity * sizeof(QSPMathCompiledOp));
+        if (!newItems)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return 0;
+        }
+        expression->CompItems = newItems;
+        expression->ItemsCapacity = newCapacity;
     }
     compiledOp = expression->CompItems + opIndex;
     compiledOp->OpCode = opCode;
@@ -475,15 +486,16 @@ INLINE QSPMathCompiledOp *qspAppendOperationToCompiled(QSPMathExpression *expres
     return compiledOp;
 }
 
-INLINE QSPMathCompiledOp *qspAppendValueToCompiled(QSPMathExpression *expression, QSP_TINYINT opCode, QSPVariant v)
+INLINE QSPMathCompiledOp *qspAppendValueToCompiled(QSPMathExp *expression, QSP_TINYINT opCode, QSPVariant v)
 {
     QSPMathCompiledOp *compiledOp = qspAppendOperationToCompiled(expression, opCode, 0, QSP_TYPE_UNDEF);
     if (!compiledOp) return 0;
-    compiledOp->ValueIndex = (unsigned short)qspStoreValue(expression, v);
+    if (!qspStoreValue(expression, v, &compiledOp->ValueIndex))
+        return 0;
     return compiledOp;
 }
 
-INLINE QSPMathCompiledOp *qspAppendVarItemToCompiled(QSPMathExpression *expression, QSP_TINYINT opCode, int nameIndex, QSP_TINYINT varType)
+INLINE QSPMathCompiledOp *qspAppendVarItemToCompiled(QSPMathExp *expression, QSP_TINYINT opCode, int nameIndex, QSP_TINYINT varType)
 {
     QSPMathCompiledOp *compiledOp = qspAppendOperationToCompiled(expression, opCode, qspOps[opCode].MinArgsCount, varType);
     if (!compiledOp) return 0;
@@ -491,7 +503,7 @@ INLINE QSPMathCompiledOp *qspAppendVarItemToCompiled(QSPMathExpression *expressi
     return compiledOp;
 }
 
-INLINE QSP_BOOL qspStartFormatPart(QSPMathExpression *expression, QSP_TINYINT *partsCount)
+INLINE QSP_BOOL qspStartFormatPart(QSPMathExp *expression, QSP_TINYINT *partsCount)
 {
     /* A full list of parts becomes the first part of the next list */
     if (*partsCount == QSP_MAXMATHOPARGS)
@@ -504,13 +516,16 @@ INLINE QSP_BOOL qspStartFormatPart(QSPMathExpression *expression, QSP_TINYINT *p
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspAppendFormatText(QSPMathExpression *expression, QSPString text, QSP_TINYINT *partsCount)
+INLINE QSP_BOOL qspAppendFormatText(QSPMathExp *expression, QSPString text, QSP_TINYINT *partsCount)
 {
     if (!qspIsEmpty(text))
     {
         QSPVariant v;
-        if (!qspStartFormatPart(expression, partsCount)) return QSP_FALSE;
-        v = qspStrVariant(qspCopyToNewText(text), QSP_TYPE_STR);
+        if (!qspStartFormatPart(expression, partsCount))
+            return QSP_FALSE;
+        if (!qspCopyToNewText(text, &QSP_STR(v)))
+            return QSP_FALSE;
+        v.Type = QSP_TYPE_STR;
         if (!qspAppendValueToCompiled(expression, QSP_OP_VALUE, v))
         {
             qspFreeVariant(&v);
@@ -520,7 +535,7 @@ INLINE QSP_BOOL qspAppendFormatText(QSPMathExpression *expression, QSPString tex
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspAppendFormatToCompiled(QSPMathExpression *expression, QSPString text)
+INLINE QSP_BOOL qspAppendFormatToCompiled(QSPMathExp *expression, QSPString text)
 {
     /* 'a<<x>>b' joins 'a', x & 'b' */
     QSPString part;
@@ -550,7 +565,7 @@ INLINE QSP_BOOL qspAppendFormatToCompiled(QSPMathExpression *expression, QSPStri
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspAppendRecordFieldToCompiled(QSPMathExpression *expression, QSPMathLevel *level, QSPField *field, QSPString code)
+INLINE QSP_BOOL qspAppendRecordFieldToCompiled(QSPMathExp *expression, QSPMathLevel *level, QSPField *field, QSPString code)
 {
     QSPField *fieldItem;
     QSPTuple *fieldNames = &level->Fields;
@@ -566,15 +581,18 @@ INLINE QSP_BOOL qspAppendRecordFieldToCompiled(QSPMathExpression *expression, QS
     }
     if (field->NameIndex > 0)
     {
-        qspReserveTupleItems(fieldNames, level->ArgsCount + 1); /* values before the name have no names */
+        if (!qspReserveTupleItems(fieldNames, level->ArgsCount + 1)) /* values before the name have no names */
+            return QSP_FALSE;
         fieldItem = fieldNames->Fields + level->ArgsCount;
         fieldItem->NameIndex = field->NameIndex;
     }
     else
     {
         /* Code of the dynamic field name gets stored before its value (type prefix) */
-        if (!qspAppendExpressionToCompiled(expression, code)) return QSP_FALSE;
-        qspReserveTupleItems(fieldNames, level->ArgsCount + 2);
+        if (!qspAppendExpressionToCompiled(expression, code))
+            return QSP_FALSE;
+        if (!qspReserveTupleItems(fieldNames, level->ArgsCount + 2))
+            return QSP_FALSE;
         fieldItem = fieldNames->Fields + level->ArgsCount;
         fieldItem->NameIndex = field->NameIndex;
         qspInitVariant(&fieldItem->Value, QSP_TYPE_STR); /* the name is a string */
@@ -586,7 +604,7 @@ INLINE QSP_BOOL qspAppendRecordFieldToCompiled(QSPMathExpression *expression, QS
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspAppendTupleToCompiled(QSPMathExpression *expression, QSPMathLevel *level)
+INLINE QSP_BOOL qspAppendTupleToCompiled(QSPMathExp *expression, QSPMathLevel *level)
 {
     if (++level->ArgsCount > qspOps[level->OpCode].MaxArgsCount)
     {
@@ -598,14 +616,15 @@ INLINE QSP_BOOL qspAppendTupleToCompiled(QSPMathExpression *expression, QSPMathL
         QSPMathCompiledOp *compiledOp = qspAppendOperationToCompiled(expression, QSP_OP_RECORD, level->ArgsCount, QSP_TYPE_UNDEF);
         if (!compiledOp) return QSP_FALSE;
         /* Transfer field names to the expression */
-        compiledOp->ValueIndex = (unsigned short)qspStoreValue(expression, qspTupleVariant(level->Fields));
+        if (!qspStoreValue(expression, qspTupleVariant(level->Fields), &compiledOp->ValueIndex))
+            return QSP_FALSE;
         level->Fields = qspNullTuple;
         return QSP_TRUE;
     }
     return (qspAppendOperationToCompiled(expression, QSP_OP_TUPLE, level->ArgsCount, QSP_TYPE_UNDEF) != 0);
 }
 
-INLINE QSP_TINYINT qspPrepareFieldsOperation(QSPMathExpression *expression, int groupEnd, QSP_TINYINT *varType)
+INLINE QSP_TINYINT qspPrepareFieldsOperation(QSPMathExp *expression, int groupEnd, QSP_TINYINT *varType)
 {
     *varType = QSP_TYPE_UNDEF;
     if (expression->ItemsCount != groupEnd) /* parenthesized value is read as a whole */
@@ -626,10 +645,10 @@ INLINE QSP_TINYINT qspPrepareFieldsOperation(QSPMathExpression *expression, int 
     return QSP_OP_FIELD;
 }
 
-INLINE QSP_BOOL qspAppendFieldsToCompiled(QSPMathExpression *expression, QSP_TINYINT opCode, QSP_TINYINT varType, QSPField *fields, QSPString *dynamicNames, int count)
+INLINE QSP_BOOL qspAppendFieldsToCompiled(QSPMathExp *expression, QSP_TINYINT opCode, QSP_TINYINT varType, QSPField *fields, QSPString *dynamicNames, int count)
 {
     int i;
-    QSPVariant v;
+    QSPTuple names;
     QSPMathCompiledOp *lastOp;
     QSP_TINYINT argsCount = 1; /* the value before the fields is the first argument */
     if (!QSP_ISDEF(varType)) varType = fields[count - 1].Value.Type;
@@ -648,12 +667,17 @@ INLINE QSP_BOOL qspAppendFieldsToCompiled(QSPMathExpression *expression, QSP_TIN
     }
     lastOp = qspAppendOperationToCompiled(expression, opCode, argsCount, varType);
     if (!lastOp) return QSP_FALSE;
-    v = qspTupleVariant(qspMoveFieldsToNewTuple(fields, count));
-    lastOp->ValueIndex = (unsigned short)qspStoreValue(expression, v);
+    if (!qspMoveFieldsToTuple(fields, count, &names))
+        return QSP_FALSE;
+    if (!qspStoreValue(expression, qspTupleVariant(names), &lastOp->ValueIndex))
+    {
+        qspFreeTuple(&names);
+        return QSP_FALSE;
+    }
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExpression *expression, QSPString s)
+INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExp *expression, QSPString s)
 {
     QSPVariant v;
     QSPMathLevel *level, levels[QSP_MATHSTACKSIZE]; /* pending operations */
@@ -815,9 +839,9 @@ INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExpression *expression, QSP
             }
             else if (*s.Str == QSP_LCODE_CHAR)
             {
-                name = qspGetCodeBlock(&s);
-                if (qspErrorNum) break;
-                v = qspStrVariant(qspCopyToNewText(name), QSP_TYPE_CODE);
+                if (!qspGetCodeBlock(&s, &name)) break;
+                if (!qspCopyToNewText(name, &QSP_STR(v))) break;
+                v.Type = QSP_TYPE_CODE;
                 if (!qspAppendValueToCompiled(expression, QSP_OP_VALUE, v))
                 {
                     qspFreeVariant(&v);
@@ -899,7 +923,8 @@ INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExpression *expression, QSP
                 }
                 qspSkipSpaces(&s);
                 /* Add the loc name */
-                v = qspLocRefVariant(qspGetLocNameIndex(name, QSP_TRUE));
+                if (!qspGetLocNameIndex(name, QSP_TRUE, &nameIndex)) break;
+                v = qspLocRefVariant(nameIndex);
                 if (!qspAppendValueToCompiled(expression, QSP_OP_VALUE, v))
                 {
                     qspFreeVariant(&v);
@@ -1009,8 +1034,8 @@ INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExpression *expression, QSP
                     }
                     else
                     {
-                        nameIndex = qspGetVarNameIndex(name, &varType);
-                        if (nameIndex < 0)
+                        if (!qspGetExactVarNameIndex(name, QSP_TRUE, &varType, &nameIndex)) break;
+                        if (nameIndex <= 0)
                         {
                             qspSetError(QSP_ERR_INCORRECTVARNAME);
                             break;
@@ -1057,7 +1082,7 @@ INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExpression *expression, QSP
     return QSP_FALSE;
 }
 
-INLINE void qspConvertLiteralArgs(QSPMathExpression *expression)
+INLINE QSP_BOOL qspConvertLiteralArgs(QSPMathExp *expression)
 {
     /* Convert literal arguments to the required types in advance */
     int i, itemIndex, argIndex;
@@ -1074,44 +1099,66 @@ INLINE void qspConvertLiteralArgs(QSPMathExpression *expression)
             {
                 arg = expression->CompItems + argIndex;
                 if (arg->OpCode == QSP_OP_VALUE)
-                    qspConvertLiteralTo(expression->Values + arg->ValueIndex, argsTypes[i]);
-                if (i > 0)
-                    argIndex = qspSkipMathValue(expression, argIndex);
+                {
+                    if (!qspConvertLiteralTo(expression->Values + arg->ValueIndex, argsTypes[i]))
+                        return QSP_FALSE;
+                }
+                if (!i) break;
+                argIndex = qspSkipMathValue(expression, argIndex);
             }
         }
     }
+    return QSP_TRUE;
 }
 
-QSPMathExpression *qspCompileMathExpression(QSPString s)
+QSPMathExp *qspCompileMathExp(QSPString s)
 {
-    QSPMathExpression *expression = (QSPMathExpression *)malloc(sizeof(QSPMathExpression));
+    QSPMathExp *expression = (QSPMathExp *)malloc(sizeof(QSPMathExp));
+    if (!expression)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return 0;
+    }
     expression->CompItems = 0;
     expression->ItemsCount = 0;
     expression->ItemsCapacity = 0;
     expression->Values = 0;
     expression->ValsCount = 0;
     expression->ValsCapacity = 0;
+    expression->RefsCount = 1;
     if (!qspAppendExpressionToCompiled(expression, s))
     {
-        qspFreeMathExpression(expression);
+        qspFreeMathExp(expression);
         return 0;
     }
-    qspConvertLiteralArgs(expression);
+    if (!qspConvertLiteralArgs(expression))
+    {
+        qspFreeMathExp(expression);
+        return 0;
+    }
     /* Release the spare capacity */
     if (expression->ItemsCount < expression->ItemsCapacity)
     {
-        expression->ItemsCapacity = expression->ItemsCount;
-        expression->CompItems = (QSPMathCompiledOp *)realloc(expression->CompItems, expression->ItemsCount * sizeof(QSPMathCompiledOp));
+        QSPMathCompiledOp *newItems = (QSPMathCompiledOp *)realloc(expression->CompItems, expression->ItemsCount * sizeof(QSPMathCompiledOp));
+        if (newItems) /* keep old block on failure */
+        {
+            expression->CompItems = newItems;
+            expression->ItemsCapacity = expression->ItemsCount;
+        }
     }
     if (expression->ValsCount < expression->ValsCapacity)
     {
-        expression->ValsCapacity = expression->ValsCount;
-        expression->Values = (QSPVariant *)realloc(expression->Values, expression->ValsCount * sizeof(QSPVariant));
+        QSPVariant *newValues = (QSPVariant *)realloc(expression->Values, expression->ValsCount * sizeof(QSPVariant));
+        if (newValues) /* keep old block on failure */
+        {
+            expression->Values = newValues;
+            expression->ValsCapacity = expression->ValsCount;
+        }
     }
     return expression;
 }
 
-INLINE int qspSkipMathValue(QSPMathExpression *expression, int itemIndex)
+INLINE int qspSkipMathValue(QSPMathExp *expression, int itemIndex)
 {
     int skipItems = 1;
     QSPMathCompiledOp *expItems = expression->CompItems;
@@ -1123,7 +1170,7 @@ INLINE int qspSkipMathValue(QSPMathExpression *expression, int itemIndex)
     return itemIndex;
 }
 
-void qspFreeMathExpression(QSPMathExpression *expression)
+void qspFreeMathExp(QSPMathExp *expression)
 {
     if (expression->Values)
     {
@@ -1134,37 +1181,46 @@ void qspFreeMathExpression(QSPMathExpression *expression)
     free(expression);
 }
 
-INLINE QSP_BOOL qspCalculateArgumentValue(QSPMathExpression *expression, int itemIndex, QSP_TINYINT type, QSPVariant *res)
+INLINE QSP_BOOL qspCalculateArgumentValue(QSPMathExp *expression, int itemIndex, QSP_TINYINT type, QSPVariant *res)
 {
     QSPMathCompiledOp *item = expression->CompItems + itemIndex;
     if (item->OpCode == QSP_OP_VALUE) /* fast track */
-        qspCopyToNewVariant(res, expression->Values + item->ValueIndex);
+    {
+        if (!qspCopyToNewVariant(res, expression->Values + item->ValueIndex))
+            return QSP_FALSE;
+    }
     else if (item->OpCode == QSP_OP_INLINEFIRSTARRITEM) /* fast track */
-        qspGetFirstVarValue(item->NameIndex, item->VarType, res);
+    {
+        if (!qspGetFirstVarValue(item->NameIndex, item->VarType, res))
+            return QSP_FALSE;
+    }
     else if (!qspCalculateValue(expression, itemIndex, res))
         return QSP_FALSE;
     if (QSP_ISDEF(type) && !qspConvertVariantTo(res, type))
     {
-        qspSetError(QSP_ERR_TYPEMISMATCH);
         qspFreeVariant(res);
         return QSP_FALSE;
     }
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspCalculateFormatValue(QSPMathExpression *expression, int *argIndices, QSP_TINYINT argsCount, QSPVariant *res)
+INLINE QSP_BOOL qspCalculateFormatValue(QSPMathExp *expression, int *argIndices, QSP_TINYINT argsCount, QSPVariant *res)
 {
     int i;
     QSPVariant part;
     QSPMathCompiledOp *item;
-    QSPBufString buf = qspNewBufString(0, 128);
+    QSPBufString buf = qspNewBufString(128);
     for (i = 0; i < argsCount; ++i)
     {
         item = expression->CompItems + argIndices[i];
         if (item->OpCode == QSP_OP_VALUE)
         {
             /* Fast track */
-            qspAppendVariantToString(expression->Values + item->ValueIndex, &buf);
+            if (!qspAppendVariantToString(expression->Values + item->ValueIndex, &buf))
+            {
+                qspFreeBufString(&buf);
+                return QSP_FALSE;
+            }
         }
         else
         {
@@ -1173,7 +1229,12 @@ INLINE QSP_BOOL qspCalculateFormatValue(QSPMathExpression *expression, int *argI
                 qspFreeBufString(&buf);
                 return QSP_FALSE;
             }
-            qspAppendVariantToString(&part, &buf);
+            if (!qspAppendVariantToString(&part, &buf))
+            {
+                qspFreeVariant(&part);
+                qspFreeBufString(&buf);
+                return QSP_FALSE;
+            }
             qspFreeVariant(&part);
         }
     }
@@ -1181,7 +1242,7 @@ INLINE QSP_BOOL qspCalculateFormatValue(QSPMathExpression *expression, int *argI
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspCalculateDynamicNames(QSPMathExpression *expression, QSPTuple names, int *argIndices, QSPField *fields)
+INLINE QSP_BOOL qspCalculateDynamicNames(QSPMathExp *expression, QSPTuple names, int *argIndices, QSPField *fields)
 {
     /* Read dynamic field names from arguments */
     QSPVariant name;
@@ -1191,8 +1252,9 @@ INLINE QSP_BOOL qspCalculateDynamicNames(QSPMathExpression *expression, QSPTuple
     {
         if (fields->NameIndex < 0)
         {
-            if (!qspCalculateArgumentValue(expression, *argIndices, QSP_TYPE_STR, &name)) return QSP_FALSE;
-            if (!qspGetFieldNameIndex(QSP_STR(name), QSP_REF_GET, &fields->NameIndex))
+            if (!qspCalculateArgumentValue(expression, *argIndices, QSP_TYPE_STR, &name))
+                return QSP_FALSE;
+            if (!qspGetFieldNameIndex(QSP_STR(name), QSP_FALSE, &fields->NameIndex))
             {
                 qspFreeVariant(&name);
                 return QSP_FALSE;
@@ -1205,14 +1267,20 @@ INLINE QSP_BOOL qspCalculateDynamicNames(QSPMathExpression *expression, QSPTuple
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspCalculateDynamicFieldValue(QSPMathExpression *expression, QSPMathCompiledOp *item, int *argIndices, QSPVariant *res)
+INLINE QSP_BOOL qspCalculateDynamicFieldValue(QSPMathExp *expression, QSPMathCompiledOp *item, int *argIndices, QSPVariant *res)
 {
     QSPTuple names;
     QSPVariant base, *value;
     QSPField *fields;
-    if (!qspCalculateArgumentValue(expression, argIndices[0], QSP_TYPE_UNDEF, &base)) return QSP_FALSE;
+    if (!qspCalculateArgumentValue(expression, argIndices[0], QSP_TYPE_UNDEF, &base))
+        return QSP_FALSE;
     names = QSP_TUPLE(expression->Values[item->ValueIndex]);
     fields = (QSPField *)qspAllocateMemory(names.FieldsCount * sizeof(QSPField));
+    if (!fields)
+    {
+        qspFreeVariant(&base);
+        return QSP_FALSE;
+    }
     if (!qspCalculateDynamicNames(expression, names, argIndices + 1, fields))
     {
         qspReleaseMemory(fields);
@@ -1220,28 +1288,34 @@ INLINE QSP_BOOL qspCalculateDynamicFieldValue(QSPMathExpression *expression, QSP
         return QSP_FALSE;
     }
     value = qspGetTupleFieldValueByPath(&base, fields, names.FieldsCount);
-    qspInitVariantFrom(res, value, item->VarType);
+    if (!qspInitVariantFrom(res, value, item->VarType))
+    {
+        qspReleaseMemory(fields);
+        qspFreeVariant(&base);
+        return QSP_FALSE;
+    }
     qspReleaseMemory(fields);
     qspFreeVariant(&base);
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspCalculateDynamicInlineFieldValue(QSPMathExpression *expression, QSPMathCompiledOp *item, int *argIndices, QSPVariant *res)
+INLINE QSP_BOOL qspCalculateDynamicInlineFieldValue(QSPMathExp *expression, QSPMathCompiledOp *item, int *argIndices, QSPVariant *res)
 {
     QSPField *fields;
     QSPMathCompiledOp *baseItem = expression->CompItems + argIndices[0];
     QSPTuple names = QSP_TUPLE(expression->Values[item->ValueIndex]);
     fields = (QSPField *)qspAllocateMemory(names.FieldsCount * sizeof(QSPField));
+    if (!fields) return QSP_FALSE;
     switch (baseItem->OpCode)
     {
     case QSP_OP_INLINEFIRSTARRITEM:
         if (!qspCalculateDynamicNames(expression, names, argIndices + 1, fields)) break;
-        qspGetFirstVarFieldValue(baseItem->NameIndex, item->VarType, fields, names.FieldsCount, res);
+        if (!qspGetFirstVarFieldValue(baseItem->NameIndex, item->VarType, fields, names.FieldsCount, res)) break;
         qspReleaseMemory(fields);
         return QSP_TRUE;
     case QSP_OP_INLINELASTARRITEM:
         if (!qspCalculateDynamicNames(expression, names, argIndices + 1, fields)) break;
-        qspGetLastVarFieldValue(baseItem->NameIndex, item->VarType, fields, names.FieldsCount, res);
+        if (!qspGetLastVarFieldValue(baseItem->NameIndex, item->VarType, fields, names.FieldsCount, res)) break;
         qspReleaseMemory(fields);
         return QSP_TRUE;
     default: /* QSP_OP_INLINEINDEXEDARRITEM */
@@ -1253,7 +1327,11 @@ INLINE QSP_BOOL qspCalculateDynamicInlineFieldValue(QSPMathExpression *expressio
                 qspFreeVariant(&index);
                 break;
             }
-            qspGetVarFieldValueByIndex(baseItem->NameIndex, item->VarType, index, fields, names.FieldsCount, res);
+            if (!qspGetVarFieldValueByIndex(baseItem->NameIndex, item->VarType, index, fields, names.FieldsCount, res))
+            {
+                qspFreeVariant(&index);
+                break;
+            }
             qspFreeVariant(&index);
             qspReleaseMemory(fields);
             return QSP_TRUE;
@@ -1263,19 +1341,24 @@ INLINE QSP_BOOL qspCalculateDynamicInlineFieldValue(QSPMathExpression *expressio
     return QSP_FALSE;
 }
 
-INLINE QSP_BOOL qspCalculateStaticFieldValue(QSPMathExpression *expression, QSPMathCompiledOp *item, int baseIndex, QSPVariant *res)
+INLINE QSP_BOOL qspCalculateStaticFieldValue(QSPMathExp *expression, QSPMathCompiledOp *item, int baseIndex, QSPVariant *res)
 {
     QSPTuple names;
     QSPVariant base, *value;
-    if (!qspCalculateArgumentValue(expression, baseIndex, QSP_TYPE_UNDEF, &base)) return QSP_FALSE;
+    if (!qspCalculateArgumentValue(expression, baseIndex, QSP_TYPE_UNDEF, &base))
+        return QSP_FALSE;
     names = QSP_TUPLE(expression->Values[item->ValueIndex]);
     value = qspGetTupleFieldValueByPath(&base, names.Fields, names.FieldsCount);
-    qspInitVariantFrom(res, value, item->VarType);
+    if (!qspInitVariantFrom(res, value, item->VarType))
+    {
+        qspFreeVariant(&base);
+        return QSP_FALSE;
+    }
     qspFreeVariant(&base);
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspCalculateStaticInlineFieldValue(QSPMathExpression *expression, QSPMathCompiledOp *item, int baseIndex, QSPVariant *res)
+INLINE QSP_BOOL qspCalculateStaticInlineFieldValue(QSPMathExp *expression, QSPMathCompiledOp *item, int baseIndex, QSPVariant *res)
 {
     /* Fields of the array item get read in place */
     QSPMathCompiledOp *baseItem = expression->CompItems + baseIndex;
@@ -1283,16 +1366,23 @@ INLINE QSP_BOOL qspCalculateStaticInlineFieldValue(QSPMathExpression *expression
     switch (baseItem->OpCode)
     {
     case QSP_OP_INLINEFIRSTARRITEM:
-        qspGetFirstVarFieldValue(baseItem->NameIndex, item->VarType, names.Fields, names.FieldsCount, res);
+        if (!qspGetFirstVarFieldValue(baseItem->NameIndex, item->VarType, names.Fields, names.FieldsCount, res))
+            return QSP_FALSE;
         break;
     case QSP_OP_INLINELASTARRITEM:
-        qspGetLastVarFieldValue(baseItem->NameIndex, item->VarType, names.Fields, names.FieldsCount, res);
+        if (!qspGetLastVarFieldValue(baseItem->NameIndex, item->VarType, names.Fields, names.FieldsCount, res))
+            return QSP_FALSE;
         break;
     default: /* QSP_OP_INLINEINDEXEDARRITEM */
         {
             QSPVariant index;
-            if (!qspCalculateArgumentValue(expression, baseIndex - 1, QSP_TYPE_UNDEF, &index)) return QSP_FALSE;
-            qspGetVarFieldValueByIndex(baseItem->NameIndex, item->VarType, index, names.Fields, names.FieldsCount, res);
+            if (!qspCalculateArgumentValue(expression, baseIndex - 1, QSP_TYPE_UNDEF, &index))
+                return QSP_FALSE;
+            if (!qspGetVarFieldValueByIndex(baseItem->NameIndex, item->VarType, index, names.Fields, names.FieldsCount, res))
+            {
+                qspFreeVariant(&index);
+                return QSP_FALSE;
+            }
             qspFreeVariant(&index);
             break;
         }
@@ -1307,16 +1397,13 @@ INLINE QSP_BOOL qspConvertRecordValues(QSPVariant *values, QSPField *fields, int
     {
         type = fields->Value.Type;
         if (QSP_ISDEF(type) && !qspConvertVariantTo(values, type))
-        {
-            qspSetError(QSP_ERR_TYPEMISMATCH);
             return QSP_FALSE;
-        }
         ++values, ++fields;
     }
     return QSP_TRUE;
 }
 
-INLINE QSPTuple qspMoveToNewRecord(QSPVariant *values, int count, QSPTuple names)
+INLINE QSP_BOOL qspMoveValuesToRecord(QSPVariant *values, int count, QSPTuple names, QSPTuple *res)
 {
     /* Passed values contain both dynamic field names and field values */
     QSPTuple tuple;
@@ -1326,17 +1413,18 @@ INLINE QSPTuple qspMoveToNewRecord(QSPVariant *values, int count, QSPTuple names
     for (name = names.Fields; name < namesEnd; ++name)
         if (name->NameIndex < 0) --count;
     /* Compose result with field names and values */
-    tuple = qspNewTuple(count);
+    if (!qspNewTuple(count, &tuple))
+        return QSP_FALSE;
     tuple.FieldsCount = 0;
     for (item = tuple.Fields, name = names.Fields; name < namesEnd; ++item, ++name, ++values)
     {
         if (name->NameIndex < 0)
         {
             /* The value is the name of the field */
-            if (!qspGetFieldNameIndex(QSP_PSTR(values), QSP_REF_GETORCREATE, &item->NameIndex))
+            if (!qspGetFieldNameIndex(QSP_PSTR(values), QSP_TRUE, &item->NameIndex))
             {
                 qspFreeTuple(&tuple);
-                return qspNullTuple;
+                return QSP_FALSE;
             }
             ++name;
             ++values;
@@ -1345,9 +1433,9 @@ INLINE QSPTuple qspMoveToNewRecord(QSPVariant *values, int count, QSPTuple names
             item->NameIndex = name->NameIndex;
         if (qspGetTupleFieldIndex(tuple, item->NameIndex) >= 0)
         {
-            qspFreeTuple(&tuple);
             qspSetError(QSP_ERR_DUPLICATEFIELD);
-            return qspNullTuple;
+            qspFreeTuple(&tuple);
+            return QSP_FALSE;
         }
         qspMoveToNewVariant(&item->Value, values);
         ++tuple.FieldsCount;
@@ -1361,10 +1449,11 @@ INLINE QSPTuple qspMoveToNewRecord(QSPVariant *values, int count, QSPTuple names
         ++item;
         ++values;
     }
-    return tuple;
+    *res = tuple;
+    return QSP_TRUE;
 }
 
-QSP_BOOL qspCalculateValue(QSPMathExpression *expression, int itemIndex, QSPVariant *res) /* the last item represents the whole expression */
+QSP_BOOL qspCalculateValue(QSPMathExp *expression, int itemIndex, QSPVariant *res) /* the last item represents the whole expression */
 {
     QSPVariant *args;
     QSPMathCompiledOp *item;
@@ -1441,7 +1530,11 @@ QSP_BOOL qspCalculateValue(QSPMathExpression *expression, int itemIndex, QSPVari
             {
                 QSPVariant index;
                 if (!qspCalculateArgumentValue(expression, argIndices[0], QSP_TYPE_UNDEF, &index)) return QSP_FALSE;
-                qspGetVarValueByIndex(item->NameIndex, item->VarType, index, res);
+                if (!qspGetVarValueByIndex(item->NameIndex, item->VarType, index, res))
+                {
+                    qspFreeVariant(&index);
+                    return QSP_FALSE;
+                }
                 qspFreeVariant(&index);
                 return QSP_TRUE;
             }
@@ -1457,6 +1550,7 @@ QSP_BOOL qspCalculateValue(QSPMathExpression *expression, int itemIndex, QSPVari
             return qspCalculateStaticInlineFieldValue(expression, item, argIndices[0], res);
         default:
             args = (QSPVariant *)qspAllocateMemory(argsCount * sizeof(QSPVariant));
+            if (!args) return QSP_FALSE;
             for (i = 0; i < argsCount; ++i)
             {
                 if (!qspCalculateArgumentValue(expression, argIndices[i], qspOps[opCode].ArgsTypes[i], args + i))
@@ -1509,13 +1603,13 @@ QSP_BOOL qspCalculateValue(QSPMathExpression *expression, int itemIndex, QSPVari
         qspMultiplyVariantByNum(args, 1, res);
         break;
     case QSP_OP_TUPLE:
-        QSP_PTUPLE(res) = qspMoveToNewTuple(args, argsCount);
+        qspMoveValuesToTuple(args, argsCount, &QSP_PTUPLE(res));
         break;
     case QSP_OP_RECORD:
         {
             QSPTuple names = QSP_TUPLE(expression->Values[item->ValueIndex]);
             if (!qspConvertRecordValues(args, names.Fields, names.FieldsCount)) break;
-            QSP_PTUPLE(res) = qspMoveToNewRecord(args, argsCount, names);
+            qspMoveValuesToRecord(args, argsCount, names, &QSP_PTUPLE(res));
             break;
         }
     case QSP_OP_APPEND:
@@ -1541,11 +1635,19 @@ QSP_BOOL qspCalculateValue(QSPMathExpression *expression, int itemIndex, QSPVari
         break;
     /* Embedded functions -------------------------------------------------------------- */
     case QSP_OP_LOC:
-        QSP_PNUM(res) = QSP_TOBOOL(qspGetLoc(QSP_INDEX(args[0])) != 0);
-        break;
+        {
+            int nameIndex;
+            if (!qspGetLocNameIndexByArg(args, QSP_FALSE, &nameIndex)) break;
+            QSP_PNUM(res) = QSP_TOBOOL(qspGetLoc(nameIndex) != 0);
+            break;
+        }
     case QSP_OP_OBJ:
-        QSP_PNUM(res) = QSP_TOBOOL(qspObjsCountByName(QSP_STR(args[0])) > 0);
-        break;
+        {
+            int objsCount;
+            if (!qspObjsCountByName(QSP_STR(args[0]), &objsCount)) break;
+            QSP_PNUM(res) = QSP_TOBOOL(objsCount > 0);
+            break;
+        }
     case QSP_OP_LCASE:
         qspMoveToNewVariant(res, args);
         qspLowerStr(&QSP_PSTR(res));
@@ -1564,7 +1666,7 @@ QSP_BOOL qspCalculateValue(QSPMathExpression *expression, int itemIndex, QSPVari
         QSP_PNUM(res) = qspArraySizeByArg(args);
         break;
     case QSP_OP_TRIM:
-        QSP_PSTR(res) = qspCopyToNewText(qspDelSpc(QSP_STR(args[0])));
+        qspCopyToNewText(qspDelSpc(QSP_STR(args[0])), &QSP_PSTR(res));
         break;
     case QSP_OP_INPUT:
         QSP_PSTR(res) = qspCallInputBox(QSP_STR(args[0]));
@@ -1573,34 +1675,50 @@ QSP_BOOL qspCalculateValue(QSPMathExpression *expression, int itemIndex, QSPVari
         QSP_PNUM(res) = qspUniformRand(1, 1000);
         break;
     case QSP_OP_COUNTOBJ:
-        QSP_PNUM(res) = (argsCount ? qspObjsCountByName(QSP_STR(args[0])) : qspCurObjsCount);
+        if (argsCount)
+        {
+            int objsCount;
+            if (!qspObjsCountByName(QSP_STR(args[0]), &objsCount)) break;
+            QSP_PNUM(res) = objsCount;
+        }
+        else
+            QSP_PNUM(res) = qspCurObjsCount;
         break;
     case QSP_OP_MSECSCOUNT:
         QSP_PNUM(res) = qspGetTime();
         break;
     case QSP_OP_USERTEXT:
-        QSP_PSTR(res) = (qspCurInput.Str ? qspCopyToNewText(qspCurInput) : qspNullString);
+        qspCopyToNewText(qspCurInput, &QSP_PSTR(res));
         break;
     case QSP_OP_CURLOC:
-        QSP_PSTR(res) = (qspCurLoc ? qspCopyToNewText(qspCurLoc->Name) : qspNullString);
+        if (qspCurLoc)
+            qspCopyToNewText(qspCurLoc->Name, &QSP_PSTR(res));
+        else
+            QSP_PSTR(res) = qspNullString;
         break;
     case QSP_OP_SELOBJ:
-        QSP_PSTR(res) = (qspCurSelObject >= 0 ? qspCopyToNewText(qspCurObjects[qspCurSelObject].Name) : qspNullString);
+        if (qspCurSelObject >= 0)
+            qspCopyToNewText(qspCurObjects[qspCurSelObject].Name, &QSP_PSTR(res));
+        else
+            QSP_PSTR(res) = qspNullString;
         break;
     case QSP_OP_SELACT:
-        QSP_PSTR(res) = (qspCurSelAction >= 0 ? qspCopyToNewText(qspCurActions[qspCurSelAction].Desc) : qspNullString);
+        if (qspCurSelAction >= 0)
+            qspCopyToNewText(qspCurActions[qspCurSelAction].Desc, &QSP_PSTR(res));
+        else
+            QSP_PSTR(res) = qspNullString;
         break;
     case QSP_OP_MAINTEXT:
-        QSP_PSTR(res) = (qspCurDesc.Len > 0 ? qspCopyToNewText(qspBufStringToString(qspCurDesc)) : qspNullString);
+        qspCopyToNewText(qspBufStringToString(qspCurDesc), &QSP_PSTR(res));
         break;
     case QSP_OP_STATTEXT:
-        QSP_PSTR(res) = (qspCurVars.Len > 0 ? qspCopyToNewText(qspBufStringToString(qspCurVars)) : qspNullString);
+        qspCopyToNewText(qspBufStringToString(qspCurVars), &QSP_PSTR(res));
         break;
     case QSP_OP_CURACTS:
-        QSP_PSTR(res) = qspGetAllActionsAsCode();
+        qspGetAllActionsAsCode(&QSP_PSTR(res));
         break;
     case QSP_OP_CUROBJS:
-        QSP_PSTR(res) = qspGetAllObjectsAsCode();
+        qspGetAllObjectsAsCode(&QSP_PSTR(res));
         break;
     /* External functions -------------------------------------------------------------- */
     default:
@@ -1617,18 +1735,96 @@ QSP_BOOL qspCalculateValue(QSPMathExpression *expression, int itemIndex, QSPVari
     return (qspLocationState == oldLocationState);
 }
 
-QSPVariant qspCalculateExprValue(QSPString expr)
+void qspClearAllMathExps(QSP_BOOL toInit)
 {
-    QSPVariant res;
-    QSPMathExpression *expression = qspCompileMathExpression(expr);
-    if (!expression) return qspGetEmptyVariant(QSP_TYPE_UNDEF);
-    if (!qspCalculateValue(expression, expression->ItemsCount - 1, &res))
+    int i, j;
+    QSPCachedMathExp *exp;
+    QSPCachedMathExpsBucket *bucket = qspCachedMathExps;
+    for (i = 0; i < QSP_CACHEDEXPRBUCKETS; ++i, ++bucket)
     {
-        qspFreeMathExpression(expression);
-        return qspGetEmptyVariant(QSP_TYPE_UNDEF);
+        if (!toInit && bucket->ExpsCount)
+        {
+            for (j = bucket->ExpsCount, exp = bucket->Exps; j > 0; --j, ++exp)
+            {
+                qspFreeString(&exp->Text);
+                qspReleaseMathExp(exp->CompiledExp);
+            }
+        }
+        bucket->ExpsCount = 0;
+        bucket->ExpToEvict = 0;
     }
-    qspFreeMathExpression(expression);
-    return res;
+}
+
+INLINE QSP_BOOL qspCompileMathExpFromText(QSPString s, QSPMathExp **res)
+{
+    QSPString code;
+    QSPMathExp *expression;
+    if (!qspCopyToNewText(s, &code)) return QSP_FALSE;
+    qspPrepareStringToExecution(&code);
+    expression = qspCompileMathExp(code);
+    qspFreeString(&code);
+    if (!expression) return QSP_FALSE;
+    *res = expression;
+    return QSP_TRUE;
+}
+
+INLINE QSP_BOOL qspGetCachedMathExp(QSPString s, QSPMathExp **res)
+{
+    int i, expsCount;
+    QSPString text;
+    QSPMathExp *expression;
+    QSPCachedMathExp *exp;
+    QSPCachedMathExpsBucket *bucket;
+    if (qspStrLen(s) > QSP_MAXCACHEDEXPRLEN) /* too long to cache */
+        return qspCompileMathExpFromText(s, res);
+    bucket = qspCachedMathExps + qspGetTextHash(s) % QSP_CACHEDEXPRBUCKETS;
+    expsCount = bucket->ExpsCount;
+    for (i = expsCount, exp = bucket->Exps; i > 0; --i, ++exp)
+    {
+        if (qspStrsEqual(exp->Text, s))
+        {
+            qspAcquireMathExp(exp->CompiledExp);
+            *res = exp->CompiledExp;
+            return QSP_TRUE;
+        }
+    }
+    if (!qspCompileMathExpFromText(s, &expression))
+        return QSP_FALSE;
+    if (!qspCopyToNewText(s, &text))
+    {
+        qspReleaseMathExp(expression);
+        return QSP_FALSE;
+    }
+    if (expsCount < QSP_MAXCACHEDEXPRBUCKETSIZE)
+    {
+        exp = bucket->Exps + expsCount;
+        bucket->ExpsCount++;
+    }
+    else
+    {
+        exp = bucket->Exps + bucket->ExpToEvict;
+        qspFreeString(&exp->Text);
+        qspReleaseMathExp(exp->CompiledExp);
+        bucket->ExpToEvict = (bucket->ExpToEvict + 1) % QSP_MAXCACHEDEXPRBUCKETSIZE;
+    }
+    exp->CompiledExp = expression;
+    exp->Text = text;
+    qspAcquireMathExp(exp->CompiledExp);
+    *res = exp->CompiledExp;
+    return QSP_TRUE;
+}
+
+QSP_BOOL qspCalculateExprValue(QSPString expr, QSPVariant *res)
+{
+    QSPMathExp *expression;
+    if (!qspGetCachedMathExp(expr, &expression)) return QSP_FALSE;
+    if (!qspCalculateValue(expression, expression->ItemsCount - 1, res))
+    {
+        qspReleaseMathExp(expression);
+        return QSP_FALSE;
+    }
+    qspReleaseMathExp(expression);
+    return QSP_TRUE;
 }
 
 INLINE void qspFunctionLen(QSPVariant *args, QSP_TINYINT QSP_UNUSED(count), QSPVariant *res)
@@ -1680,9 +1876,12 @@ INLINE void qspFunctionIsNum(QSPVariant *args, QSP_TINYINT QSP_UNUSED(count), QS
 
 INLINE void qspFunctionStrComp(QSPVariant *args, QSP_TINYINT QSP_UNUSED(count), QSPVariant *res)
 {
+    QSP_BOOL isMatched;
     QSPRegExp *regExp = qspRegExpGetCompiled(QSP_STR(args[1]));
     if (!regExp) return;
-    QSP_PNUM(res) = QSP_TOBOOL(qspRegExpStrMatch(regExp, QSP_STR(args[0])));
+    if (!qspRegExpStrMatch(regExp, QSP_STR(args[0]), &isMatched))
+        return;
+    QSP_PNUM(res) = QSP_TOBOOL(isMatched);
 }
 
 INLINE void qspFunctionStrFind(QSPVariant *args, QSP_TINYINT count, QSPVariant *res)
@@ -1695,12 +1894,16 @@ INLINE void qspFunctionStrFind(QSPVariant *args, QSP_TINYINT count, QSPVariant *
     {
         int groupInd = QSP_TOINT(QSP_NUM(args[2]));
         if (groupInd < 0) groupInd = 0;
-        foundPos = qspRegExpStrSearch(regExp, QSP_STR(args[0]), 0, groupInd, &foundLen);
+        if (!qspRegExpStrSearch(regExp, QSP_STR(args[0]), 0, groupInd, &foundPos, &foundLen))
+            return;
     }
     else
-        foundPos = qspRegExpStrSearch(regExp, QSP_STR(args[0]), 0, 0, &foundLen);
+    {
+        if (!qspRegExpStrSearch(regExp, QSP_STR(args[0]), 0, 0, &foundPos, &foundLen))
+            return;
+    }
     if (foundPos && foundLen)
-        QSP_PSTR(res) = qspCopyToNewText(qspStringFromLen(foundPos, foundLen));
+        qspCopyToNewText(qspStringFromLen(foundPos, foundLen), &QSP_PSTR(res));
     else
         QSP_PSTR(res) = qspNullString;
 }
@@ -1714,10 +1917,14 @@ INLINE void qspFunctionStrPos(QSPVariant *args, QSP_TINYINT count, QSPVariant *r
     {
         int groupInd = QSP_TOINT(QSP_NUM(args[2]));
         if (groupInd < 0) groupInd = 0;
-        foundPos = qspRegExpStrSearch(regExp, QSP_STR(args[0]), 0, groupInd, 0);
+        if (!qspRegExpStrSearch(regExp, QSP_STR(args[0]), 0, groupInd, &foundPos, 0))
+            return;
     }
     else
-        foundPos = qspRegExpStrSearch(regExp, QSP_STR(args[0]), 0, 0, 0);
+    {
+        if (!qspRegExpStrSearch(regExp, QSP_STR(args[0]), 0, 0, &foundPos, 0))
+            return;
+    }
     QSP_PNUM(res) = (foundPos ? (int)(foundPos - QSP_STR(args[0]).Str) + 1 : 0);
 }
 
@@ -1748,7 +1955,7 @@ INLINE void qspFunctionMid(QSPVariant *args, QSP_TINYINT count, QSPVariant *res)
         int beg = start - 1;
         len -= beg;
         if (count == 3) len = qspClampNum(QSP_NUM(args[2]), 0, len);
-        QSP_PSTR(res) = qspCopyToNewText(qspStringFromLen(QSP_STR(args[0]).Str + beg, len));
+        qspCopyToNewText(qspStringFromLen(QSP_STR(args[0]).Str + beg, len), &QSP_PSTR(res));
     }
     else
         QSP_PSTR(res) = qspNullString;
@@ -1759,10 +1966,10 @@ INLINE void qspFunctionReplace(QSPVariant *args, QSP_TINYINT count, QSPVariant *
     if (count >= 3)
     {
         int maxReplacements = (count == 4 ? QSP_TOINT(QSP_NUM(args[3])) : INT_MAX);
-        QSP_PSTR(res) = qspReplaceText(QSP_STR(args[0]), QSP_STR(args[1]), QSP_STR(args[2]), maxReplacements, QSP_FALSE);
+        qspReplaceText(QSP_STR(args[0]), QSP_STR(args[1]), QSP_STR(args[2]), maxReplacements, QSP_FALSE, &QSP_PSTR(res));
     }
     else
-        QSP_PSTR(res) = qspReplaceText(QSP_STR(args[0]), QSP_STR(args[1]), qspNullString, INT_MAX, QSP_FALSE);
+        qspReplaceText(QSP_STR(args[0]), QSP_STR(args[1]), qspNullString, INT_MAX, QSP_FALSE, &QSP_PSTR(res));
 }
 
 INLINE void qspFunctionArrType(QSPVariant *args, QSP_TINYINT count, QSPVariant *res)
@@ -1770,15 +1977,15 @@ INLINE void qspFunctionArrType(QSPVariant *args, QSP_TINYINT count, QSPVariant *
     int arrIndex;
     QSPVariant *value;
     QSPString typePrefix;
-    QSPVarData *varData = qspVarDataByArg(args, QSP_REF_GET, 0);
+    QSPVarData *varData = qspVarDataByArg(args, QSP_FALSE, 0);
     if (!varData) return;
-    arrIndex = (count >= 2 ? qspGetVarItemIndex(varData, args[1], QSP_FALSE) : 0);
+    arrIndex = (count >= 2 ? qspGetVarItemIndex(varData, args[1]) : 0);
     value = ((arrIndex >= 0 && arrIndex < varData->ValsCount) ? varData->Values + arrIndex : 0);
     if (count == 3)
     {
         /* Extract the specified fields anyway to raise an error if they are wrong */
         QSPField fields[QSP_MAXMATHOPARGS];
-        int fieldsCount = qspGetFieldsFromPath(QSP_TUPLE(args[2]), fields, QSP_REF_GET);
+        int fieldsCount = qspGetFieldsFromPath(QSP_TUPLE(args[2]), fields, QSP_FALSE);
         if (fieldsCount < 0) return;
         value = qspGetTupleFieldValueByPath(value, fields, fieldsCount);
     }
@@ -1805,13 +2012,13 @@ INLINE void qspFunctionArrType(QSPVariant *args, QSP_TINYINT count, QSPVariant *
         qspSetError(QSP_ERR_INTERNAL);
         return;
     }
-    QSP_PSTR(res) = qspCopyToNewText(typePrefix);
+    qspCopyToNewText(typePrefix, &QSP_PSTR(res));
 }
 
 INLINE void qspFunctionArrKey(QSPVariant *args, QSP_TINYINT count, QSPVariant *res)
 {
     int arrIndex;
-    QSPVarData *varData = qspVarDataByArg(args, QSP_REF_GET, 0);
+    QSPVarData *varData = qspVarDataByArg(args, QSP_FALSE, 0);
     if (!varData) return;
     arrIndex = (count == 2 ? QSP_TOINT(QSP_NUM(args[1])) : 0);
     if (arrIndex >= 0 && arrIndex < varData->ValsCount)
@@ -1869,7 +2076,7 @@ INLINE void qspFunctionArrComp(QSPVariant *args, QSP_TINYINT count, QSPVariant *
 INLINE void qspFunctionArrPack(QSPVariant *args, QSP_TINYINT count, QSPVariant *res)
 {
     int startInd, itemsCount;
-    QSPVarData *varData = qspVarDataByArg(args, QSP_REF_GET, 0);
+    QSPVarData *varData = qspVarDataByArg(args, QSP_FALSE, 0);
     if (!varData) return;
     if (count >= 2)
         startInd = qspClampNum(QSP_NUM(args[1]), 0, varData->ValsCount);
@@ -1879,14 +2086,14 @@ INLINE void qspFunctionArrPack(QSPVariant *args, QSP_TINYINT count, QSPVariant *
         itemsCount = qspClampNum(QSP_NUM(args[2]), 0, varData->ValsCount - startInd);
     else
         itemsCount = varData->ValsCount - startInd;
-    QSP_PTUPLE(res) = qspCopyArrayToNewTuple(varData, startInd, itemsCount);
+    qspCopyArrayToTuple(varData, startInd, itemsCount, &QSP_PTUPLE(res));
 }
 
 INLINE void qspFunctionMin(QSPVariant *args, QSP_TINYINT count, QSPVariant *res)
 {
     if (count == 1)
     {
-        *res = qspArrayMinMaxItemByArg(args, QSP_TRUE);
+        qspArrayMinMaxItemByArg(args, QSP_TRUE, res);
     }
     else
     {
@@ -1904,7 +2111,7 @@ INLINE void qspFunctionMax(QSPVariant *args, QSP_TINYINT count, QSPVariant *res)
 {
     if (count == 1)
     {
-        *res = qspArrayMinMaxItemByArg(args, QSP_FALSE);
+        qspArrayMinMaxItemByArg(args, QSP_FALSE, res);
     }
     else
     {
@@ -1950,7 +2157,10 @@ INLINE void qspFunctionRGB(QSPVariant *args, QSP_TINYINT count, QSPVariant *res)
 
 INLINE void qspFunctionDesc(QSPVariant *args, QSP_TINYINT QSP_UNUSED(count), QSPVariant *res)
 {
-    QSPLocation *loc = qspGetLoc(QSP_INDEX(args[0]));
+    int nameIndex;
+    QSPLocation *loc;
+    if (!qspGetLocNameIndexByArg(args, QSP_FALSE, &nameIndex)) return;
+    loc = qspGetLoc(nameIndex);
     if (!loc)
     {
         qspSetError(QSP_ERR_LOCNOTFOUND);
@@ -1962,7 +2172,7 @@ INLINE void qspFunctionDesc(QSPVariant *args, QSP_TINYINT QSP_UNUSED(count), QSP
         return;
     }
     ++qspCurCallDepth;
-    QSP_PSTR(res) = qspFormatText(loc->Desc);
+    qspFormatText(loc->Desc, &QSP_PSTR(res));
     --qspCurCallDepth;
 }
 
@@ -1970,7 +2180,7 @@ INLINE void qspFunctionGetObj(QSPVariant *args, QSP_TINYINT QSP_UNUSED(count), Q
 {
     QSP_BIGINT objPos = QSP_NUM(args[0]);
     if (objPos >= 1 && objPos <= qspCurObjsCount)
-        QSP_PSTR(res) = qspCopyToNewText(qspCurObjects[objPos - 1].Name);
+        qspCopyToNewText(qspCurObjects[objPos - 1].Name, &QSP_PSTR(res));
     else
         QSP_PSTR(res) = qspNullString;
 }
@@ -1990,12 +2200,15 @@ INLINE void qspFunctionQspVer(QSPVariant *args, QSP_TINYINT count, QSPVariant *r
     QSP_PSTR(res) = qspCallVersion(param);
     if (qspLocationState != oldLocationState) return;
     if (qspIsEmpty(param) && qspIsEmpty(QSP_PSTR(res)))
-        qspUpdateText(&QSP_PSTR(res), QSP_STATIC_STR(QSP_VER));
+    {
+        qspClearText(&QSP_PSTR(res)); /* make sure the buffer is deallocated */
+        qspCopyToNewText(QSP_STATIC_STR(QSP_VER), &QSP_PSTR(res));
+    }
 }
 
 INLINE void qspFunctionFunc(QSPVariant *args, QSP_TINYINT count, QSPVariant *res)
 {
-    qspExecLocWithArgs(QSP_INDEX(args[0]), args + 1, count - 1, QSP_TRUE, res);
+    qspExecLocByArgWithArgs(args, args + 1, count - 1, QSP_TRUE, res);
 }
 
 INLINE void qspFunctionDynEval(QSPVariant *args, QSP_TINYINT count, QSPVariant *res)

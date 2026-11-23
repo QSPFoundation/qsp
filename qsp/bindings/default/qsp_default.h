@@ -95,7 +95,7 @@
     /* Vars desc */
     QSP_EXTERN QSPString QSPGetVarsDesc(void);
     /* Input string */
-    QSP_EXTERN void QSPSetInputStrText(QSPString str);
+    QSP_EXTERN QSP_BOOL QSPSetInputStrText(QSPString str);
     /* Actions */
     QSP_EXTERN int QSPGetActions(QSPListItem *items, int itemsBufSize);
     QSP_EXTERN QSP_BOOL QSPSetSelActionIndex(int ind, QSP_BOOL toRefreshUI);
@@ -133,7 +133,7 @@
     QSP_EXTERN QSP_BOOL QSPGetNumVarValue(QSPString name, int ind, QSP_BIGINT *res);
     QSP_EXTERN QSP_BOOL QSPGetStrVarValue(QSPString name, int ind, QSP_CHAR *buf, int bufSize);
     /* Names: the name index is valid only while the current world is loaded */
-    QSP_EXTERN int QSPGetNameIndex(QSPString name, QSP_BOOL toCreate);
+    QSP_EXTERN int QSPGetNameIndex(QSPString name, QSP_BOOL toIntern);
     QSP_EXTERN QSPString QSPGetName(int nameIndex);
 
     #ifdef __cplusplus

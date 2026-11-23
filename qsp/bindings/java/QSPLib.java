@@ -3,6 +3,7 @@ package com.libqsp.jni;
 public abstract class QSPLib {
     public enum Error {
         INTERNAL, /* = 10 */
+        MEMORY,
         DIVBYZERO,
         TYPEMISMATCH,
         CALLDEPTH,
@@ -158,7 +159,7 @@ public abstract class QSPLib {
     public native String getCompiledDateTime();
     public native String getMainDesc();
     public native String getVarsDesc();
-    public native void setInputStrText(String value);
+    public native boolean setInputStrText(String value);
     public native ListItem[] getActions();
     public native boolean setSelActIndex(int index, boolean toRefreshUI);
     public native boolean execSelAction(boolean toRefreshUI);

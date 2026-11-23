@@ -6,6 +6,7 @@
  */
 
 #include "coding.h"
+#include "errors.h"
 #include "names.h"
 #include "text.h"
 #include "variant.h"
@@ -146,7 +147,13 @@ INLINE unsigned char qspDirectConvertSB(unsigned char ch, const unsigned char *t
 INLINE unsigned char qspReverseConvertSB(unsigned char ch, const unsigned char *table);
 INLINE unsigned short qspDirectConvertUC(unsigned char ch, const unsigned short *table);
 INLINE unsigned char qspReverseConvertUC(unsigned short ch, const unsigned short *table);
-INLINE QSP_BOOL qspReadEncodedField(QSPString *strs, int strsCount, int *curIndex, QSP_BOOL isUCS2, QSPField *field);
+INLINE int qspStringToFileData(QSPString s, QSP_BOOL isUCS2, void *buf, int bufSize);
+INLINE QSP_BOOL qspStringFromFileData(void *data, int dataSize, QSP_BOOL isUCS2, QSPString *res);
+INLINE QSP_BOOL qspEncodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res);
+INLINE QSP_BOOL qspDecodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res);
+INLINE int qspSplitFileText(QSPString text, QSPString **res);
+INLINE QSP_BOOL qspDecodeStrs(QSPString **dest, QSPString *src, int count, QSP_BOOL isUCS2);
+INLINE QSP_BOOL qspReadField(QSPString *strs, int strsCount, int *curIndex, QSPField *field);
 
 INLINE unsigned char qspDirectConvertSB(unsigned char ch, const unsigned char *table)
 {
@@ -185,13 +192,19 @@ INLINE unsigned char qspReverseConvertUC(unsigned short ch, const unsigned short
     return (unsigned char)ch;
 }
 
-void *qspStringToFileData(QSPString s, QSP_BOOL isUCS2, int *dataSize)
+INLINE int qspStringToFileData(QSPString s, QSP_BOOL isUCS2, void *buf, int bufSize)
 {
-    unsigned char *buf;
     QSP_CHAR *origBuf = s.Str;
-    int bufSize, len = qspStrLen(s);
-    bufSize = len * (isUCS2 ? 2 : 1);
-    buf = (unsigned char *)malloc(bufSize);
+    int dataSize, len = qspStrLen(s);
+    size_t size = (size_t)len * (isUCS2 ? 2 : 1);
+    if (size > QSP_MAX_ITEMS(unsigned char))
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return -1;
+    }
+    dataSize = (int)size;
+    if (dataSize > bufSize)
+        return dataSize;
     if (isUCS2)
     {
         unsigned short *ptr = (unsigned short *)buf;
@@ -200,19 +213,33 @@ void *qspStringToFileData(QSPString s, QSP_BOOL isUCS2, int *dataSize)
     }
     else
     {
+        unsigned char *ptr = (unsigned char *)buf;
         while (--len >= 0)
-            buf[len] = QSP_TO_GAME_SB(origBuf[len]);
+            ptr[len] = QSP_TO_GAME_SB(origBuf[len]);
     }
-    *dataSize = bufSize;
-    return buf;
+    return dataSize;
 }
 
-QSPString qspStringFromFileData(void *data, int dataSize, QSP_BOOL isUCS2)
+INLINE QSP_BOOL qspStringFromFileData(void *data, int dataSize, QSP_BOOL isUCS2, QSPString *res)
 {
     QSP_CHAR *ret;
     int curLen, len = (isUCS2 ? dataSize / 2 : dataSize);
-    if (!len) return qspNullString;
+    if (!len)
+    {
+        *res = qspNullString;
+        return QSP_TRUE;
+    }
+    if ((size_t)len > QSP_MAX_ITEMS(QSP_CHAR))
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
     ret = (QSP_CHAR *)malloc(len * sizeof(QSP_CHAR));
+    if (!ret)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
     curLen = len;
     if (isUCS2)
     {
@@ -226,15 +253,25 @@ QSPString qspStringFromFileData(void *data, int dataSize, QSP_BOOL isUCS2)
         while (--curLen >= 0)
             ret[curLen] = (QSP_CHAR)QSP_FROM_GAME_SB(ptr[curLen]);
     }
-    return qspStringFromLen(ret, len);
+    *res = qspStringFromLen(ret, len);
+    return QSP_TRUE;
 }
 
-QSPString qspEncodeString(QSPString str, QSP_BOOL isUCS2)
+INLINE QSP_BOOL qspEncodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res)
 {
     QSP_CHAR *origBuf, *buf;
     int curLen, len = qspStrLen(str);
-    if (!len) return qspNullString;
+    if (!len)
+    {
+        *res = qspNullString;
+        return QSP_TRUE;
+    }
     buf = (QSP_CHAR *)malloc(len * sizeof(QSP_CHAR));
+    if (!buf)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
     origBuf = str.Str;
     curLen = len;
     if (isUCS2)
@@ -263,15 +300,25 @@ QSPString qspEncodeString(QSPString str, QSP_BOOL isUCS2)
             buf[curLen] = (QSP_CHAR)QSP_FROM_GAME_SB(ch);
         }
     }
-    return qspStringFromLen(buf, len);
+    *res = qspStringFromLen(buf, len);
+    return QSP_TRUE;
 }
 
-QSPString qspDecodeString(QSPString str, QSP_BOOL isUCS2)
+INLINE QSP_BOOL qspDecodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res)
 {
     QSP_CHAR *origBuf, *buf;
     int curLen, len = qspStrLen(str);
-    if (!len) return qspNullString;
+    if (!len)
+    {
+        *res = qspNullString;
+        return QSP_TRUE;
+    }
     buf = (QSP_CHAR *)malloc(len * sizeof(QSP_CHAR));
+    if (!buf)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
     origBuf = str.Str;
     curLen = len;
     if (isUCS2)
@@ -300,90 +347,219 @@ QSPString qspDecodeString(QSPString str, QSP_BOOL isUCS2)
             buf[curLen] = (QSP_CHAR)QSP_FROM_GAME_SB(ch);
         }
     }
-    return qspStringFromLen(buf, len);
+    *res = qspStringFromLen(buf, len);
+    return QSP_TRUE;
 }
 
-QSP_BIGINT qspReadEncodedIntVal(QSPString val, QSP_BOOL isUCS2)
+INLINE int qspSplitFileText(QSPString text, QSPString **res)
 {
-    QSP_BIGINT num;
-    QSPString temp = qspDecodeString(val, isUCS2);
-    num = qspStrToNum(temp, 0);
-    qspFreeString(&temp);
-    return num;
+    QSPString *ret, *newRet;
+    size_t newBufSize;
+    int count = 0, bufSize = 8;
+    QSP_CHAR *delimPos = qspStrStr(text, QSP_STATIC_STR(QSP_STRSDELIM));
+    ret = (QSPString *)malloc(bufSize * sizeof(QSPString));
+    if (!ret)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return -1;
+    }
+    while (delimPos)
+    {
+        if (count >= bufSize)
+        {
+            newBufSize = (size_t)count * 2; /* doubling is safe & efficient on huge data */
+            if (newBufSize > QSP_MAX_ITEMS(QSPString))
+            {
+                qspSetError(QSP_ERR_MEMORY);
+                free(ret);
+                return -1;
+            }
+            newRet = (QSPString *)realloc(ret, newBufSize * sizeof(QSPString));
+            if (!newRet)
+            {
+                qspSetError(QSP_ERR_MEMORY);
+                free(ret);
+                return -1;
+            }
+            ret = newRet;
+            bufSize = (int)newBufSize;
+        }
+        ret[count++] = qspStringFromPair(text.Str, delimPos);
+        text.Str = delimPos + QSP_STATIC_LEN(QSP_STRSDELIM);
+        delimPos = qspStrStr(text, QSP_STATIC_STR(QSP_STRSDELIM));
+    }
+    if (count >= bufSize)
+    {
+        newBufSize = (size_t)count + 1;
+        if (newBufSize > QSP_MAX_ITEMS(QSPString))
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            free(ret);
+            return -1;
+        }
+        newRet = (QSPString *)realloc(ret, newBufSize * sizeof(QSPString));
+        if (!newRet)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            free(ret);
+            return -1;
+        }
+        ret = newRet;
+    }
+    ret[count++] = text;
+    *res = ret;
+    return count;
 }
 
-void qspAppendEncodedIntVal(QSPBufString *s, QSP_BIGINT val, QSP_BOOL isUCS2)
+INLINE QSP_BOOL qspDecodeStrs(QSPString **dest, QSPString *src, int count, QSP_BOOL isUCS2)
+{
+    int i;
+    QSPString *destStrs = (QSPString *)malloc(count * sizeof(QSPString));
+    if (!destStrs)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
+    for (i = 0; i < count; ++i)
+    {
+        if (!qspDecodeString(src[i], isUCS2, destStrs + i))
+        {
+            qspFreeStrs(destStrs, i);
+            return QSP_FALSE;
+        }
+    }
+    *dest = destStrs;
+    return QSP_TRUE;
+}
+
+QSP_BOOL qspStrsFromFileData(void *data, int dataSize, QSPFileStrs *res)
+{
+    int count;
+    QSPString text, *rawStrs, *strs;
+    QSP_BOOL isUCS2 = (dataSize >= 2 && *((unsigned char *)data + 1) == 0);
+    if (!qspStringFromFileData(data, dataSize, isUCS2, &text))
+        return QSP_FALSE;
+    count = qspSplitFileText(text, &rawStrs);
+    if (count < 0)
+    {
+        qspFreeString(&text);
+        return QSP_FALSE;
+    }
+    if (!qspDecodeStrs(&strs, rawStrs, count, isUCS2))
+    {
+        free(rawStrs);
+        qspFreeString(&text);
+        return QSP_FALSE;
+    }
+    res->Text = text;
+    res->RawStrs = rawStrs;
+    res->Strs = strs;
+    res->StrsCount = count;
+    return QSP_TRUE;
+}
+
+void qspFreeFileStrs(QSPFileStrs *fileStrs)
+{
+    qspFreeStrs(fileStrs->Strs, fileStrs->StrsCount);
+    free(fileStrs->RawStrs);
+    qspFreeString(&fileStrs->Text);
+}
+
+QSPBufFileStrs qspNewBufFileStrs(QSP_BOOL isUCS2, int capacityIncrement)
+{
+    QSPBufFileStrs res;
+    res.Text = qspNewBufString(capacityIncrement);
+    res.IsUCS2 = isUCS2;
+    return res;
+}
+
+int qspStrsToFileData(QSPBufFileStrs *fileStrs, void *buf, int bufSize)
+{
+    return qspStringToFileData(qspBufStringToString(fileStrs->Text), fileStrs->IsUCS2, buf, bufSize);
+}
+
+void qspFreeBufFileStrs(QSPBufFileStrs *fileStrs)
+{
+    qspFreeBufString(&fileStrs->Text);
+}
+
+QSP_BOOL qspAppendIntVal(QSPBufFileStrs *fileStrs, QSP_BIGINT val)
 {
     QSP_CHAR buf[QSP_MAX_BIGINT_LEN];
-    QSPString temp, str = qspNumToStr(buf, val);
-    temp = qspEncodeString(str, isUCS2);
-    qspAddBufText(s, temp);
-    qspFreeString(&temp);
-    qspAddBufText(s, QSP_STATIC_STR(QSP_STRSDELIM));
+    return qspAppendStrVal(fileStrs, qspNumToStr(buf, val));
 }
 
-void qspAppendEncodedStrVal(QSPBufString *s, QSPString val, QSP_BOOL isUCS2)
+QSP_BOOL qspAppendStrVal(QSPBufFileStrs *fileStrs, QSPString val)
 {
     if (val.Str)
     {
-        QSPString temp = qspEncodeString(val, isUCS2);
-        qspAddBufText(s, temp);
+        QSPString temp;
+        if (!qspEncodeString(val, fileStrs->IsUCS2, &temp))
+            return QSP_FALSE;
+        if (!qspAddBufText(&fileStrs->Text, temp))
+        {
+            qspFreeString(&temp);
+            return QSP_FALSE;
+        }
         qspFreeString(&temp);
     }
-    qspAddBufText(s, QSP_STATIC_STR(QSP_STRSDELIM));
+    return qspAddBufText(&fileStrs->Text, QSP_STATIC_STR(QSP_STRSDELIM));
 }
 
-void qspAppendStrVal(QSPBufString *s, QSPString val)
+QSP_BOOL qspAppendRawStrVal(QSPBufFileStrs *fileStrs, QSPString val)
 {
-    qspAddBufText(s, val);
-    qspAddBufText(s, QSP_STATIC_STR(QSP_STRSDELIM));
+    if (!qspAddBufText(&fileStrs->Text, val))
+        return QSP_FALSE;
+    return qspAddBufText(&fileStrs->Text, QSP_STATIC_STR(QSP_STRSDELIM));
 }
 
-void qspAppendEncodedVariant(QSPBufString *s, QSPVariant val, QSP_BOOL isUCS2)
+QSP_BOOL qspAppendVariant(QSPBufFileStrs *fileStrs, QSPVariant val)
 {
-    qspAppendEncodedIntVal(s, val.Type, isUCS2);
+    if (!qspAppendIntVal(fileStrs, val.Type))
+        return QSP_FALSE;
     switch (QSP_BASETYPE(val.Type))
     {
     case QSP_TYPE_TUPLE:
         {
             int i;
             QSPTuple tuple = QSP_TUPLE(val);
-            qspAppendEncodedIntVal(s, tuple.FieldsCount, isUCS2);
+            if (!qspAppendIntVal(fileStrs, tuple.FieldsCount))
+                return QSP_FALSE;
             for (i = 0; i < tuple.FieldsCount; ++i)
             {
-                qspAppendEncodedStrVal(s, qspGetNameText(tuple.Fields[i].NameIndex), isUCS2); /* empty for unnamed value */
-                qspAppendEncodedVariant(s, tuple.Fields[i].Value, isUCS2);
+                if (!qspAppendStrVal(fileStrs, qspGetNameText(tuple.Fields[i].NameIndex))) /* empty for unnamed value */
+                    return QSP_FALSE;
+                if (!qspAppendVariant(fileStrs, tuple.Fields[i].Value))
+                    return QSP_FALSE;
             }
             break;
         }
     case QSP_TYPE_STR:
-        qspAppendEncodedStrVal(s, QSP_STR(val), isUCS2);
-        break;
+        return qspAppendStrVal(fileStrs, QSP_STR(val));
     case QSP_TYPE_NUM:
-        qspAppendEncodedIntVal(s, QSP_NUM(val), isUCS2);
-        break;
+        return qspAppendIntVal(fileStrs, QSP_NUM(val));
     }
+    return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspReadEncodedField(QSPString *strs, int strsCount, int *curIndex, QSP_BOOL isUCS2, QSPField *field)
+INLINE QSP_BOOL qspReadField(QSPString *strs, int strsCount, int *curIndex, QSPField *field)
 {
-    QSPString name;
     int ind = *curIndex;
     if (ind >= strsCount) return QSP_FALSE;
-    name = qspDecodeString(strs[ind++], isUCS2);
-    field->NameIndex = qspGetNameIndex(name, QSP_TRUE);
-    qspFreeString(&name);
-    if (!qspReadEncodedVariant(strs, strsCount, &ind, isUCS2, &field->Value)) return QSP_FALSE;
+    if (!qspGetNameIndex(strs[ind++], QSP_TRUE, &field->NameIndex))
+        return QSP_FALSE;
+    if (!qspReadVariant(strs, strsCount, &ind, &field->Value))
+        return QSP_FALSE;
     *curIndex = ind;
     return QSP_TRUE;
 }
 
-QSP_BOOL qspReadEncodedVariant(QSPString *strs, int strsCount, int *curIndex, QSP_BOOL isUCS2, QSPVariant *val)
+QSP_BOOL qspReadVariant(QSPString *strs, int strsCount, int *curIndex, QSPVariant *val)
 {
     QSP_BIGINT type;
     int ind = *curIndex;
     if (ind >= strsCount) return QSP_FALSE;
-    type = qspReadEncodedIntVal(strs[ind++], isUCS2);
+    type = qspStrToNum(strs[ind++], 0);
     if (!QSP_ISVALUE(type)) return QSP_FALSE; /* unsupported value type */
     switch (QSP_BASETYPE(type))
     {
@@ -394,23 +570,33 @@ QSP_BOOL qspReadEncodedVariant(QSPString *strs, int strsCount, int *curIndex, QS
         {
             QSP_BIGINT itemsCount;
             if (ind >= strsCount) return QSP_FALSE;
-            itemsCount = qspReadEncodedIntVal(strs[ind++], isUCS2);
-            if (itemsCount < 0 || itemsCount > strsCount - ind) return QSP_FALSE;
+            itemsCount = qspStrToNum(strs[ind++], 0);
+            if (itemsCount < 0 || itemsCount > strsCount - ind)
+                return QSP_FALSE;
+            if ((size_t)itemsCount > QSP_MAX_ITEMS(QSPField))
+            {
+                qspSetError(QSP_ERR_MEMORY);
+                return QSP_FALSE;
+            }
             if (itemsCount)
             {
                 int i;
                 QSPField *fields = (QSPField *)malloc(itemsCount * sizeof(QSPField));
+                if (!fields)
+                {
+                    qspSetError(QSP_ERR_MEMORY);
+                    return QSP_FALSE;
+                }
                 for (i = 0; i < itemsCount; ++i)
                 {
-                    if (!qspReadEncodedField(strs, strsCount, &ind, isUCS2, fields + i))
+                    if (!qspReadField(strs, strsCount, &ind, fields + i))
                     {
                         qspFreeTupleFields(fields, i);
                         free(fields);
                         return QSP_FALSE;
                     }
                 }
-                QSP_PTUPLE(val).Fields = fields;
-                QSP_PTUPLE(val).FieldsCount = itemsCount;
+                QSP_PTUPLE(val) = qspTupleFromFields(fields, itemsCount);
             }
             else
                 QSP_PTUPLE(val) = qspNullTuple;
@@ -418,11 +604,12 @@ QSP_BOOL qspReadEncodedVariant(QSPString *strs, int strsCount, int *curIndex, QS
         }
     case QSP_TYPE_STR:
         if (ind >= strsCount) return QSP_FALSE;
-        QSP_PSTR(val) = qspDecodeString(strs[ind++], isUCS2);
+        if (!qspCopyToNewText(strs[ind++], &QSP_PSTR(val)))
+            return QSP_FALSE;
         break;
     case QSP_TYPE_NUM:
         if (ind >= strsCount) return QSP_FALSE;
-        QSP_PNUM(val) = qspReadEncodedIntVal(strs[ind++], isUCS2);
+        QSP_PNUM(val) = qspStrToNum(strs[ind++], 0);
         break;
     default:
         return QSP_FALSE;

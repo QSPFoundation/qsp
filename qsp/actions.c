@@ -17,7 +17,8 @@ QSPCurAct qspCurActions[QSP_MAXACTIONS];
 int qspCurActsCount = 0;
 int qspCurSelAction = -1;
 
-INLINE int qspActIndex(QSPString name);
+INLINE QSP_BOOL qspActIndex(QSPString name, int *res);
+INLINE QSP_BOOL qspAppendActionsAsCode(QSPBufString *res);
 
 void qspClearAllActions(QSP_BOOL toInit)
 {
@@ -38,44 +39,60 @@ void qspClearAllActions(QSP_BOOL toInit)
     qspCurSelAction = -1;
 }
 
-INLINE int qspActIndex(QSPString name)
+INLINE QSP_BOOL qspActIndex(QSPString name, int *res)
 {
     if (qspCurActsCount)
     {
         int i;
         QSPBufString buf;
-        QSPString bufName, upperName = qspUpperText(name);
-        buf = qspNewBufString(0, 64);
+        QSPString bufName, upperName;
+        if (!qspUpperText(name, &upperName)) return QSP_FALSE;
+        buf = qspNewBufString(64);
         for (i = 0; i < qspCurActsCount; ++i)
         {
-            qspUpdateBufString(&buf, qspCurActions[i].Desc);
+            if (!qspUpdateBufString(&buf, qspCurActions[i].Desc))
+            {
+                qspFreeNewString(&upperName, &name);
+                qspFreeBufString(&buf);
+                return QSP_FALSE;
+            }
             bufName = qspBufStringToString(buf);
             qspUpperStr(&bufName);
             if (qspStrsEqual(bufName, upperName))
             {
                 qspFreeNewString(&upperName, &name);
                 qspFreeBufString(&buf);
-                return i;
+                *res = i;
+                return QSP_TRUE;
             }
         }
         qspFreeNewString(&upperName, &name);
         qspFreeBufString(&buf);
     }
-    return -1;
+    *res = -1;
+    return QSP_TRUE;
 }
 
 void qspAddAction(QSPString name, QSPString imgPath, QSPCodeBlock *code, int start, int end)
 {
     QSPCurAct *act;
-    if (qspActIndex(name) >= 0) return;
+    int actIndex;
+    if (!qspActIndex(name, &actIndex))
+        return;
+    if (actIndex >= 0) return;
     if (qspCurActsCount == QSP_MAXACTIONS)
     {
         qspSetError(QSP_ERR_CANTADDACTION);
         return;
     }
-    act = qspCurActions + qspCurActsCount++;
-    act->Image = qspCopyToNewText(imgPath);
-    act->Desc = qspCopyToNewText(name);
+    act = qspCurActions + qspCurActsCount;
+    if (!qspCopyToNewText(imgPath, &act->Image))
+        return;
+    if (!qspCopyToNewText(name, &act->Desc))
+    {
+        qspFreeString(&act->Image);
+        return;
+    }
     if (end > start)
     {
         act->OnPressCode = code;
@@ -93,6 +110,7 @@ void qspAddAction(QSPString name, QSPString imgPath, QSPCodeBlock *code, int sta
     act->TopLineNum = qspGetTopLineNum();
     if (act->OnPressCode) qspAcquireCodeBlock(act->OnPressCode);
     if (act->Location) qspAcquireLocation(act->Location);
+    ++qspCurActsCount;
     qspCurWindowsChangedState |= QSP_WIN_ACTS;
 }
 
@@ -122,40 +140,72 @@ void qspExecAction(int ind)
     }
 }
 
-QSPString qspGetAllActionsAsCode(void)
+INLINE QSP_BOOL qspAppendActionsAsCode(QSPBufString *res)
 {
     int count, i;
     QSPCurAct *curAct;
-    QSPString temp;
-    QSPBufString res = qspNewBufString(0, 256);
+    QSPCodeBlock *code;
+    QSPLineOfCode *line;
     curAct = qspCurActions;
     for (i = qspCurActsCount; i > 0; --i, ++curAct)
     {
-        qspAddBufText(&res, QSP_STATIC_STR(QSP_FMT("ACT ")));
-        qspAddBufQuotedText(&res, curAct->Desc, QSP_STATIC_STR(QSP_DEFQUOT));
+        if (!qspAddBufText(res, QSP_STATIC_STR(QSP_FMT("ACT "))))
+            return QSP_FALSE;
+        if (!qspAddBufQuotedText(res, curAct->Desc, QSP_STATIC_STR(QSP_DEFQUOT)))
+            return QSP_FALSE;
         if (curAct->Image.Str)
         {
-            qspAddBufText(&res, QSP_STATIC_STR(QSP_FMT(",")));
-            qspAddBufQuotedText(&res, curAct->Image, QSP_STATIC_STR(QSP_DEFQUOT));
+            if (!qspAddBufText(res, QSP_STATIC_STR(QSP_FMT(","))))
+                return QSP_FALSE;
+            if (!qspAddBufQuotedText(res, curAct->Image, QSP_STATIC_STR(QSP_DEFQUOT)))
+                return QSP_FALSE;
         }
-        qspAddBufText(&res, QSP_STATIC_STR(QSP_FMT(":")));
-        count = curAct->OnPressLinesCount;
-        if (count == 1 && qspIsAnyString(curAct->OnPressCode->Lines[curAct->OnPressStartLine].Str))
-            qspAddBufText(&res, curAct->OnPressCode->Lines[curAct->OnPressStartLine].Str);
+        if (!qspAddBufText(res, QSP_STATIC_STR(QSP_FMT(":"))))
+            return QSP_FALSE;
+        code = curAct->OnPressCode;
+        if (!code)
+        {
+            if (!qspAddBufText(res, QSP_STATIC_STR(QSP_STRSDELIM QSP_FMT("END") QSP_STRSDELIM)))
+                return QSP_FALSE;
+        }
+        else if ((code->Flags & QSP_CODE_SINGLELINE) && qspGetExecutableStatsCount(code->Lines))
+        {
+            if (!qspAddBufText(res, code->Lines->Str))
+                return QSP_FALSE;
+            if (!qspAddBufText(res, QSP_STATIC_STR(QSP_STRSDELIM)))
+                return QSP_FALSE;
+        }
         else
         {
-            if (count >= 2)
+            if (!qspAddBufText(res, QSP_STATIC_STR(QSP_STRSDELIM)))
+                return QSP_FALSE;
+            count = curAct->OnPressLinesCount;
+            line = code->Lines + curAct->OnPressStartLine;
+            while (--count >= 0)
             {
-                qspAddBufText(&res, QSP_STATIC_STR(QSP_STRSDELIM));
-                temp = qspJoinPrepLines(curAct->OnPressCode->Lines + curAct->OnPressStartLine, count, QSP_STATIC_STR(QSP_STRSDELIM));
-                qspAddBufText(&res, temp);
-                qspFreeString(&temp);
+                if (!qspAddBufText(res, line->Str))
+                    return QSP_FALSE;
+                if (!qspAddBufText(res, QSP_STATIC_STR(QSP_STRSDELIM)))
+                    return QSP_FALSE;
+                ++line;
             }
-            qspAddBufText(&res, QSP_STATIC_STR(QSP_STRSDELIM QSP_FMT("END")));
+            if (!qspAddBufText(res, QSP_STATIC_STR(QSP_FMT("END") QSP_STRSDELIM)))
+                return QSP_FALSE;
         }
-        qspAddBufText(&res, QSP_STATIC_STR(QSP_STRSDELIM));
     }
-    return qspBufStringToString(res);
+    return QSP_TRUE;
+}
+
+QSP_BOOL qspGetAllActionsAsCode(QSPString *res)
+{
+    QSPBufString buf = qspNewBufString(256);
+    if (!qspAppendActionsAsCode(&buf))
+    {
+        qspFreeBufString(&buf);
+        return QSP_FALSE;
+    }
+    *res = qspBufStringToString(buf);
+    return QSP_TRUE;
 }
 
 void qspStatementSinglelineAddAct(QSPLineOfCode *line, int statPos, int endPos)
@@ -165,11 +215,6 @@ void qspStatementSinglelineAddAct(QSPLineOfCode *line, int statPos, int endPos)
     QSPCachedAct *act;
     int oldLocationState;
     QSPCachedStat *stat = line->Stats + statPos;
-    if (!qspIsCharAtPos(line->Str, line->Str.Str + stat->EndPos, QSP_COLONDELIM_CHAR))
-    {
-        qspSetError(QSP_ERR_COLONNOTFOUND);
-        return;
-    }
     if (statPos == endPos - 1)
     {
         qspSetError(QSP_ERR_CODENOTFOUND);
@@ -177,16 +222,21 @@ void qspStatementSinglelineAddAct(QSPLineOfCode *line, int statPos, int endPos)
     }
     act = stat->Data.Act;
     oldLocationState = qspLocationState;
-    argsCount = qspGetStatArgs(stat, act->Args, args);
+    argsCount = qspGetStatArgs(stat->Stat, act->Args, act->ArgsCount, args);
     if (qspLocationState != oldLocationState) return;
     if (!act->OnPressCode)
     {
         QSP_CHAR *firstPos, *lastPos;
+        QSP_TINYINT codeFlags = (QSP_TINYINT)(qspRunCode->Flags | QSP_CODE_SINGLELINE);
         firstPos = line->Str.Str + stat->EndPos + QSP_STATIC_LEN(QSP_COLONDELIM); /* skip the colon */
         lastPos = line->Str.Str + line->Stats[endPos - 1].EndPos;
         if (qspIsCharAtPos(line->Str, lastPos, QSP_COLONDELIM_CHAR))
             lastPos += QSP_STATIC_LEN(QSP_COLONDELIM); /* include the last colon */
-        act->OnPressCode = qspNewSinglelineCodeBlock(qspStringFromPair(firstPos, lastPos), line->LineNum, qspRunCode->IsTopLevel);
+        if (!qspNewCodeBlockFromLine(qspStringFromPair(firstPos, lastPos), line->LineNum, codeFlags, &act->OnPressCode))
+        {
+            qspFreeVariants(args, argsCount);
+            return;
+        }
     }
     if (argsCount == 2 && qspIsAnyString(QSP_STR(args[1])))
         qspAddAction(QSP_STR(args[0]), QSP_STR(args[1]), act->OnPressCode, 0, 1);
@@ -199,9 +249,10 @@ void qspStatementMultilineAddAct(QSPCodeBlock *code, int lineInd, int endLine)
 {
     QSPVariant args[2];
     QSP_TINYINT argsCount;
+    QSPCachedStat *stat = code->Lines[lineInd].Stats;
+    QSPCachedAct *act = stat->Data.Act;
     int oldLocationState = qspLocationState;
-    QSPLineOfCode *line = code->Lines + lineInd;
-    argsCount = qspGetStatArgs(line->Stats, line->Stats->Data.Act->Args, args);
+    argsCount = qspGetStatArgs(stat->Stat, act->Args, act->ArgsCount, args);
     if (qspLocationState != oldLocationState) return;
     if (argsCount == 2 && qspIsAnyString(QSP_STR(args[1])))
         qspAddAction(QSP_STR(args[0]), QSP_STR(args[1]), code, lineInd + 1, endLine);
@@ -212,7 +263,9 @@ void qspStatementMultilineAddAct(QSPCodeBlock *code, int lineInd, int endLine)
 
 void qspStatementDelAct(QSPVariant *args, QSP_TINYINT QSP_UNUSED(count), QSP_TINYINT QSP_UNUSED(extArg))
 {
-    int actInd = qspActIndex(QSP_STR(args[0]));
+    int actInd;
+    if (!qspActIndex(QSP_STR(args[0]), &actInd))
+        return;
     if (actInd < 0) return;
     if (qspCurSelAction >= actInd) qspCurSelAction = -1;
     qspFreeString(&qspCurActions[actInd].Image);

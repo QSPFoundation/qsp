@@ -19,26 +19,33 @@
     extern QSPTuple qspNullTuple;
 
     /* External functions */
-    QSPTuple qspNewTuple(int count);
+    QSP_BOOL qspNewTuple(int count, QSPTuple *res);
     void qspFreeTupleFields(QSPField *fields, int count);
     void qspFreeTuple(QSPTuple *tuple);
     QSP_BOOL qspIsTupleNumber(QSPTuple tuple);
     QSP_BIGINT qspTupleToNum(QSPTuple tuple, QSP_BOOL *isValid);
-    QSPTuple qspCopyToNewTuple(QSPVariant *values, int count);
-    QSPTuple qspMoveToNewTuple(QSPVariant *values, int count);
-    QSPTuple qspCopyFieldsToNewTuple(QSPField *fields, int count);
-    QSPTuple qspMoveFieldsToNewTuple(QSPField *fields, int count);
-    QSPTuple qspAppendValueToNewTuple(QSPTuple *tuple, QSPVariant *value);
-    QSPTuple qspPrependValueToNewTuple(QSPTuple *tuple, QSPVariant *value);
-    QSPTuple qspMergeToNewTuple(QSPTuple *first, QSPTuple *second);
-    void qspReserveTupleItems(QSPTuple *tuple, int count);
+    QSP_BOOL qspMoveValuesToTuple(QSPVariant *values, int count, QSPTuple *res);
+    QSP_BOOL qspCopyToNewTuple(QSPTuple tuple, QSPTuple *res);
+    QSP_BOOL qspMoveFieldsToTuple(QSPField *fields, int count, QSPTuple *res);
+    QSP_BOOL qspAppendValueToTuple(QSPTuple *tuple, QSPVariant *value, QSPTuple *res);
+    QSP_BOOL qspPrependValueToTuple(QSPTuple *tuple, QSPVariant *value, QSPTuple *res);
+    QSP_BOOL qspMergeTuples(QSPTuple *first, QSPTuple *second, QSPTuple *res);
+    QSP_BOOL qspReserveTupleItems(QSPTuple *tuple, int count);
     QSPVariant *qspReserveTupleFieldValueByPath(QSPVariant *value, QSPField *fields, int count);
     void qspRemoveTupleField(QSPTuple *tuple, int nameIndex);
     QSPVariant *qspGetTupleFieldValueByPath(QSPVariant *value, QSPField *fields, int count);
     int qspTupleValueCompare(QSPTuple tuple, QSPVariant *value);
     int qspTuplesCompare(QSPTuple first, QSPTuple second);
     QSP_BOOL qspTuplesEqual(QSPTuple first, QSPTuple second);
-    void qspAppendTupleToString(QSPTuple tuple, QSPBufString *res);
+    QSP_BOOL qspAppendTupleToString(QSPTuple tuple, QSPBufString *res);
+
+    INLINE QSPTuple qspTupleFromFields(QSPField *fields, int count)
+    {
+        QSPTuple tuple;
+        tuple.Fields = fields;
+        tuple.FieldsCount = count;
+        return tuple;
+    }
 
     INLINE int qspGetTupleFieldIndex(QSPTuple tuple, int nameIndex)
     {
@@ -68,11 +75,16 @@
         return QSP_FALSE;
     }
 
-    INLINE QSPString qspGetTupleAsString(QSPTuple tuple)
+    INLINE QSP_BOOL qspGetTupleAsString(QSPTuple tuple, QSPString *res)
     {
-        QSPBufString buf = qspNewBufString(0, 16);
-        qspAppendTupleToString(tuple, &buf);
-        return qspBufStringToString(buf);
+        QSPBufString buf = qspNewBufString(16);
+        if (!qspAppendTupleToString(tuple, &buf))
+        {
+            qspFreeBufString(&buf);
+            return QSP_FALSE;
+        }
+        *res = qspBufStringToString(buf);
+        return QSP_TRUE;
     }
 
 #endif

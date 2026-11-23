@@ -6,6 +6,7 @@
  */
 
 #include "declarations.h"
+#include "actions.h"
 
 #ifndef QSP_GAMEDEFINES
     #define QSP_GAMEDEFINES
@@ -16,6 +17,13 @@
     #define QSP_MAXINCFILES 100
     #define QSP_DEFTIMERINTERVAL 500
     #define QSP_SAVEDGAMEDATAEXTRASPACE 8192
+
+    typedef struct
+    {
+        QSPString CurLocName;
+        QSPString ActsLocNames[QSP_MAXACTIONS];
+        int ActsCount;
+    } QSPLoadedGameState;
 
     extern int qspQstCRC;
 
