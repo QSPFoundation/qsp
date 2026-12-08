@@ -123,8 +123,9 @@ addobj 'Object 2'
 // ------------------------------------------------------------
 // Not in qsp-wasm-engine
 
-@test expression evaluation: a string isn't a number for QSPCalculateNumExpression, without an error
+@test expression evaluation: a string that isn't a number fails QSPCalculateNumExpression with an error
 @expect-calc-num 'abc' => ?
+@expect-error TYPEMISMATCH (location '', line 0, local 0, action -1)
 @expect-calc-num '12' => 12
 
 @test expression evaluation: the expression executes the code of the functions
