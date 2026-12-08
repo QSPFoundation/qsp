@@ -17,16 +17,15 @@
 static const QSP_BOOL qspTypeConversionTable[QSP_TYPE_DEFINED_VALUES][QSP_TYPE_DEFINED_TYPES] =
 {
     /*                UNDEF      TUPLE      NUMBER     BOOL       STRING     CODE       VARREF     LOCREF */
-    /* UNDEF */  { QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_TRUE },
-    /* TUPLE */  { QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_TRUE },
-    /* NUMBER */ { QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_TRUE },
-    /* BOOL */   { QSP_FALSE, QSP_TRUE,  QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_TRUE },
-    /* STRING */ { QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_TRUE },
-    /* CODE */   { QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_TRUE,  QSP_FALSE, QSP_TRUE },
+    /* UNDEF */  { QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_FALSE },
+    /* TUPLE */  { QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_FALSE },
+    /* NUMBER */ { QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_FALSE },
+    /* BOOL */   { QSP_FALSE, QSP_TRUE,  QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_FALSE },
+    /* STRING */ { QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_FALSE },
+    /* CODE */   { QSP_FALSE, QSP_TRUE,  QSP_TRUE,  QSP_TRUE,  QSP_FALSE, QSP_TRUE,  QSP_FALSE, QSP_FALSE },
 };
 
 INLINE QSP_BOOL qspSumSimpleVariants(QSPVariant *arg1, QSPVariant *arg2, QSPVariant *res);
-INLINE int qspGetVariantAsLocRef(QSPVariant *val, QSP_BOOL toIntern);
 INLINE QSP_BOOL qspGetVariantAsBool(QSPVariant *val);
 INLINE int qspEmptyValueCompare(QSPVariant *value);
 INLINE unsigned int qspAddVariantToKeyHash(unsigned int hash, QSPVariant *val);
@@ -36,36 +35,43 @@ INLINE QSP_BOOL qspSumSimpleVariants(QSPVariant *arg1, QSPVariant *arg2, QSPVari
     switch (QSP_BASETYPE(arg1->Type))
     {
     case QSP_TYPE_UNDEF:
-        qspCopyToNewVariant(res, arg2);
+        if (!qspCopyToNewVariant(arg2, res))
+            return QSP_FALSE;
         break;
-    case QSP_TYPE_TUPLE:
-        return QSP_FALSE; /* tuples get processed before calling this function */
+    case QSP_TYPE_TUPLE: /* tuples get processed before calling this function */
+        qspSetError(QSP_ERR_INTERNAL);
+        return QSP_FALSE;
     case QSP_TYPE_STR:
         switch (QSP_BASETYPE(arg2->Type))
         {
         case QSP_TYPE_UNDEF:
-            QSP_PSTR(res) = qspCopyToNewText(QSP_PSTR(arg1));
+            if (!qspCopyToNewText(QSP_PSTR(arg1), &QSP_PSTR(res)))
+                return QSP_FALSE;
             res->Type = QSP_TYPE_STR;
             break;
-        case QSP_TYPE_TUPLE:
-            return QSP_FALSE; /* tuples get processed before calling this function */
+        case QSP_TYPE_TUPLE: /* tuples get processed before calling this function */
+            qspSetError(QSP_ERR_INTERNAL);
+            return QSP_FALSE;
         case QSP_TYPE_STR:
-            QSP_PSTR(res) = qspConcatText(QSP_PSTR(arg1), QSP_PSTR(arg2));
+            if (!qspConcatText(QSP_PSTR(arg1), QSP_PSTR(arg2), &QSP_PSTR(res)))
+                return QSP_FALSE;
             res->Type = QSP_TYPE_STR;
             break;
         case QSP_TYPE_NUM:
-            if (qspCanConvertToNum(arg1))
             {
-                qspConvertVariantTo(arg1, QSP_TYPE_NUM);
-                *res = qspNumVariant(qspAddNums(QSP_PNUM(arg1), QSP_PNUM(arg2)));
+                QSP_BOOL isValid;
+                QSP_BIGINT num = qspStrToNum(QSP_PSTR(arg1), &isValid);
+                if (isValid)
+                    *res = qspNumVariant(qspAddNums(num, QSP_PNUM(arg2)));
+                else
+                {
+                    QSP_CHAR buf[QSP_MAX_BIGINT_LEN];
+                    if (!qspConcatText(QSP_PSTR(arg1), qspNumToStr(buf, QSP_PNUM(arg2)), &QSP_PSTR(res)))
+                        return QSP_FALSE;
+                    res->Type = QSP_TYPE_STR;
+                }
+                break;
             }
-            else
-            {
-                qspConvertVariantTo(arg2, QSP_TYPE_STR);
-                QSP_PSTR(res) = qspConcatText(QSP_PSTR(arg1), QSP_PSTR(arg2));
-                res->Type = QSP_TYPE_STR;
-            }
-            break;
         default:
             qspSetError(QSP_ERR_INTERNAL);
             return QSP_FALSE;
@@ -77,21 +83,24 @@ INLINE QSP_BOOL qspSumSimpleVariants(QSPVariant *arg1, QSPVariant *arg2, QSPVari
         case QSP_TYPE_UNDEF:
             *res = qspNumVariant(QSP_PNUM(arg1));
             break;
-        case QSP_TYPE_TUPLE:
-            return QSP_FALSE; /* tuples get processed before calling this function */
+        case QSP_TYPE_TUPLE: /* tuples get processed before calling this function */
+            qspSetError(QSP_ERR_INTERNAL);
+            return QSP_FALSE;
         case QSP_TYPE_STR:
-            if (qspCanConvertToNum(arg2))
             {
-                qspConvertVariantTo(arg2, QSP_TYPE_NUM);
-                *res = qspNumVariant(qspAddNums(QSP_PNUM(arg1), QSP_PNUM(arg2)));
+                QSP_BOOL isValid;
+                QSP_BIGINT num = qspStrToNum(QSP_PSTR(arg2), &isValid);
+                if (isValid)
+                    *res = qspNumVariant(qspAddNums(QSP_PNUM(arg1), num));
+                else
+                {
+                    QSP_CHAR buf[QSP_MAX_BIGINT_LEN];
+                    if (!qspConcatText(qspNumToStr(buf, QSP_PNUM(arg1)), QSP_PSTR(arg2), &QSP_PSTR(res)))
+                        return QSP_FALSE;
+                    res->Type = QSP_TYPE_STR;
+                }
+                break;
             }
-            else
-            {
-                qspConvertVariantTo(arg1, QSP_TYPE_STR);
-                QSP_PSTR(res) = qspConcatText(QSP_PSTR(arg1), QSP_PSTR(arg2));
-                res->Type = QSP_TYPE_STR;
-            }
-            break;
         case QSP_TYPE_NUM:
             *res = qspNumVariant(qspAddNums(QSP_PNUM(arg1), QSP_PNUM(arg2)));
             break;
@@ -107,58 +116,39 @@ INLINE QSP_BOOL qspSumSimpleVariants(QSPVariant *arg1, QSPVariant *arg2, QSPVari
     return QSP_TRUE;
 }
 
-QSPString qspGetVariantAsString(QSPVariant *val)
+QSP_BOOL qspGetVariantAsString(QSPVariant *val, QSPString *res)
 {
     switch (QSP_BASETYPE(val->Type))
     {
     case QSP_TYPE_TUPLE:
-        return qspGetTupleAsString(QSP_PTUPLE(val));
+        return qspGetTupleAsString(QSP_PTUPLE(val), res);
     case QSP_TYPE_NUM:
         {
             QSP_CHAR buf[QSP_MAX_BIGINT_LEN];
-            return qspCopyToNewText(qspNumToStr(buf, QSP_PNUM(val)));
+            return qspCopyToNewText(qspNumToStr(buf, QSP_PNUM(val)), res);
         }
     case QSP_TYPE_STR:
-        return qspCopyToNewText(QSP_PSTR(val));
+        return qspCopyToNewText(QSP_PSTR(val), res);
     }
-    return qspNullString;
+    *res = qspNullString;
+    return QSP_TRUE;
 }
 
-void qspAppendVariantToString(QSPVariant *val, QSPBufString *res)
+QSP_BOOL qspAppendVariantToString(QSPVariant *val, QSPBufString *res)
 {
     switch (QSP_BASETYPE(val->Type))
     {
     case QSP_TYPE_TUPLE:
-        qspAppendTupleToString(QSP_PTUPLE(val), res);
-        break;
+        return qspAppendTupleToString(QSP_PTUPLE(val), res);
     case QSP_TYPE_NUM:
         {
             QSP_CHAR buf[QSP_MAX_BIGINT_LEN];
-            qspAddBufText(res, qspNumToStr(buf, QSP_PNUM(val)));
-            break;
+            return qspAddBufText(res, qspNumToStr(buf, QSP_PNUM(val)));
         }
     case QSP_TYPE_STR:
-        qspAddBufText(res, QSP_PSTR(val));
-        break;
+        return qspAddBufText(res, QSP_PSTR(val));
     }
-}
-
-INLINE int qspGetVariantAsLocRef(QSPVariant *val, QSP_BOOL toIntern)
-{
-    switch (QSP_BASETYPE(val->Type))
-    {
-    case QSP_TYPE_TUPLE:
-    case QSP_TYPE_NUM:
-        {
-            QSPString name = qspGetVariantAsString(val);
-            int nameIndex = qspGetLocNameIndex(name, toIntern);
-            qspFreeString(&name);
-            return nameIndex;
-        }
-    case QSP_TYPE_STR:
-        return qspGetLocNameIndex(QSP_PSTR(val), toIntern);
-    }
-    return 0;
+    return QSP_TRUE;
 }
 
 QSP_BIGINT qspGetVariantAsNum(QSPVariant *val, QSP_BOOL *isValid)
@@ -198,7 +188,11 @@ QSP_BOOL qspConvertVariantTo(QSPVariant *val, QSP_TINYINT type)
 {
     if (val->Type != type)
     {
-        if (!QSP_ISVALUE(val->Type)) return QSP_FALSE; /* non-value converts to nothing */
+        if (!QSP_ISVALUE(val->Type)) /* non-value converts to nothing */
+        {
+            qspSetError(QSP_ERR_INTERNAL);
+            return QSP_FALSE;
+        }
         if (!qspTypeConversionTable[val->Type][type]) return QSP_TRUE; /* conversion isn't necessary */
 
         if (QSP_ISDEF(val->Type)) /* an undefined value already holds the empty payload of any type */
@@ -206,13 +200,22 @@ QSP_BOOL qspConvertVariantTo(QSPVariant *val, QSP_TINYINT type)
             switch (type)
             {
             case QSP_TYPE_TUPLE:
-                QSP_PTUPLE(val) = qspMoveToNewTuple(val, 1);
-                break;
+                {
+                    QSPTuple result;
+                    if (!qspMoveValuesToTuple(val, 1, &result))
+                        return QSP_FALSE;
+                    QSP_PTUPLE(val) = result;
+                    break;
+                }
             case QSP_TYPE_NUM:
                 {
                     QSP_BOOL isValid;
                     QSP_BIGINT result = qspGetVariantAsNum(val, &isValid);
-                    if (!isValid) return QSP_FALSE;
+                    if (!isValid)
+                    {
+                        qspSetError(QSP_ERR_TYPEMISMATCH);
+                        return QSP_FALSE;
+                    }
                     qspFreeVariant(val);
                     QSP_PNUM(val) = result;
                     break;
@@ -227,16 +230,11 @@ QSP_BOOL qspConvertVariantTo(QSPVariant *val, QSP_TINYINT type)
             case QSP_TYPE_STR:
             case QSP_TYPE_CODE:
                 {
-                    QSPString result = qspGetVariantAsString(val);
+                    QSPString result;
+                    if (!qspGetVariantAsString(val, &result))
+                        return QSP_FALSE;
                     qspFreeVariant(val);
                     QSP_PSTR(val) = result;
-                    break;
-                }
-            case QSP_TYPE_LOCREF:
-                {
-                    int result = qspGetVariantAsLocRef(val, QSP_FALSE);
-                    qspFreeVariant(val);
-                    QSP_PINDEX(val) = result;
                     break;
                 }
             }
@@ -246,29 +244,7 @@ QSP_BOOL qspConvertVariantTo(QSPVariant *val, QSP_TINYINT type)
     return QSP_TRUE;
 }
 
-QSP_BOOL qspGetLiteralAsRef(QSPVariant *val, QSP_TINYINT type, QSPVariant *res)
-{
-    switch (type)
-    {
-    case QSP_TYPE_VARREF:
-        {
-            QSP_TINYINT varType;
-            int nameIndex = qspGetLiteralVarNameIndex(val, &varType);
-            if (nameIndex >= 0)
-            {
-                *res = qspVarRefVariant(nameIndex, varType);
-                return QSP_TRUE;
-            }
-            break;
-        }
-    case QSP_TYPE_LOCREF:
-        *res = qspLocRefVariant(qspGetVariantAsLocRef(val, QSP_TRUE));
-        return QSP_TRUE;
-    }
-    return QSP_FALSE;
-}
-
-void qspConvertLiteralTo(QSPVariant *val, QSP_TINYINT type)
+QSP_BOOL qspConvertLiteralTo(QSPVariant *val, QSP_TINYINT type)
 {
     if (val->Type != type)
     {
@@ -277,21 +253,33 @@ void qspConvertLiteralTo(QSPVariant *val, QSP_TINYINT type)
         case QSP_TYPE_UNDEF: /* any type allowed */
             break;
         case QSP_TYPE_VARREF:
-        case QSP_TYPE_LOCREF:
             {
-                QSPVariant ref;
-                if (qspGetLiteralAsRef(val, type, &ref))
-                {
-                    qspFreeVariant(val);
-                    *val = ref;
-                }
+                int nameIndex;
+                QSP_TINYINT varType;
+                if (!qspGetVarNameIndexByArg(val, QSP_TRUE, &varType, &nameIndex))
+                    return QSP_FALSE;
+                if (nameIndex <= 0) break; /* raise error at runtime */
+                qspFreeVariant(val);
+                *val = qspVarRefVariant(nameIndex, varType);
                 break;
             }
+        case QSP_TYPE_LOCREF:
+            {
+                int nameIndex;
+                if (!qspGetLocNameIndexByArg(val, QSP_TRUE, &nameIndex))
+                    return QSP_FALSE;
+                qspFreeVariant(val);
+                *val = qspLocRefVariant(nameIndex);
+                break;
+            }
+        case QSP_TYPE_NUM:
+            if (!qspCanConvertToNum(val)) break; /* raise error at runtime */
+            return qspConvertVariantTo(val, type);
         default:
-            qspConvertVariantTo(val, type);
-            break;
+            return qspConvertVariantTo(val, type);
         }
     }
+    return QSP_TRUE;
 }
 
 INLINE int qspEmptyValueCompare(QSPVariant *value)
@@ -398,7 +386,8 @@ QSP_BOOL qspVariantKeysEqual(QSPVariant *first, QSPVariant *second)
             {
                 QSPField *pos1 = QSP_PTUPLE(first).Fields, *pos2 = QSP_PTUPLE(second).Fields;
                 QSPField *end1 = pos1 + QSP_PTUPLE(first).FieldsCount;
-                if (QSP_PTUPLE(first).FieldsCount != QSP_PTUPLE(second).FieldsCount) return QSP_FALSE;
+                if (QSP_PTUPLE(first).FieldsCount != QSP_PTUPLE(second).FieldsCount)
+                    return QSP_FALSE;
                 while (pos1 < end1)
                 {
                     if (pos1->NameIndex != pos2->NameIndex || !qspVariantKeysEqual(&pos1->Value, &pos2->Value))
@@ -413,10 +402,12 @@ QSP_BOOL qspVariantKeysEqual(QSPVariant *first, QSPVariant *second)
             {
                 QSP_CHAR *pos1 = QSP_PSTR(first).Str, *pos2 = QSP_PSTR(second).Str;
                 QSP_CHAR *end1 = QSP_PSTR(first).End;
-                if (qspStrLen(QSP_PSTR(first)) != qspStrLen(QSP_PSTR(second))) return QSP_FALSE;
+                if (qspStrLen(QSP_PSTR(first)) != qspStrLen(QSP_PSTR(second)))
+                    return QSP_FALSE;
                 while (pos1 < end1)
                 {
-                    if (*pos1 != *pos2 && QSP_CHRUPR(*pos1) != QSP_CHRUPR(*pos2)) return QSP_FALSE;
+                    if (*pos1 != *pos2 && QSP_CHRUPR(*pos1) != QSP_CHRUPR(*pos2))
+                        return QSP_FALSE;
                     ++pos1, ++pos2;
                 }
                 return QSP_TRUE;
@@ -426,7 +417,7 @@ QSP_BOOL qspVariantKeysEqual(QSPVariant *first, QSPVariant *second)
     return QSP_FALSE;
 }
 
-void qspAutoConvertAppend(QSPVariant *arg1, QSPVariant *arg2, QSPVariant *res)
+QSP_BOOL qspAutoConvertAppend(QSPVariant *arg1, QSPVariant *arg2, QSPVariant *res)
 {
     switch (QSP_BASETYPE(arg1->Type))
     {
@@ -437,34 +428,39 @@ void qspAutoConvertAppend(QSPVariant *arg1, QSPVariant *arg2, QSPVariant *res)
             qspInitVariant(res, QSP_TYPE_STR); /* undefined & undefined is an empty string */
             break;
         case QSP_TYPE_TUPLE:
-            qspMoveToNewVariant(res, arg2); /* the empty value doesn't change the other one */
+            qspMoveToNewVariant(arg2, res); /* the empty value doesn't change the other one */
             break;
         case QSP_TYPE_NUM:
         case QSP_TYPE_STR:
-            QSP_PSTR(res) = qspGetVariantAsString(arg2);
+            if (!qspGetVariantAsString(arg2, &QSP_PSTR(res)))
+                return QSP_FALSE;
             res->Type = QSP_TYPE_STR;
             break;
         default:
             qspSetError(QSP_ERR_INTERNAL);
-            return;
+            return QSP_FALSE;
         }
         break;
     case QSP_TYPE_TUPLE:
         switch (QSP_BASETYPE(arg2->Type))
         {
         case QSP_TYPE_UNDEF:
-            qspMoveToNewVariant(res, arg1);
+            qspMoveToNewVariant(arg1, res);
             break;
         case QSP_TYPE_TUPLE:
-            *res = qspTupleVariant(qspMergeToNewTuple(&QSP_PTUPLE(arg1), &QSP_PTUPLE(arg2)));
+            if (!qspMergeTuples(&QSP_PTUPLE(arg1), &QSP_PTUPLE(arg2), &QSP_PTUPLE(res)))
+                return QSP_FALSE;
+            res->Type = QSP_TYPE_TUPLE;
             break;
         case QSP_TYPE_NUM:
         case QSP_TYPE_STR:
-            *res = qspTupleVariant(qspAppendValueToNewTuple(&QSP_PTUPLE(arg1), arg2));
+            if (!qspAppendValueToTuple(&QSP_PTUPLE(arg1), arg2, &QSP_PTUPLE(res)))
+                return QSP_FALSE;
+            res->Type = QSP_TYPE_TUPLE;
             break;
         default:
             qspSetError(QSP_ERR_INTERNAL);
-            return;
+            return QSP_FALSE;
         }
         break;
     case QSP_TYPE_NUM:
@@ -472,29 +468,33 @@ void qspAutoConvertAppend(QSPVariant *arg1, QSPVariant *arg2, QSPVariant *res)
         switch (QSP_BASETYPE(arg2->Type))
         {
         case QSP_TYPE_UNDEF:
-            QSP_PSTR(res) = qspGetVariantAsString(arg1);
+            if (!qspGetVariantAsString(arg1, &QSP_PSTR(res)))
+                return QSP_FALSE;
             res->Type = QSP_TYPE_STR;
             break;
         case QSP_TYPE_TUPLE:
-            *res = qspTupleVariant(qspPrependValueToNewTuple(&QSP_PTUPLE(arg2), arg1));
+            if (!qspPrependValueToTuple(&QSP_PTUPLE(arg2), arg1, &QSP_PTUPLE(res)))
+                return QSP_FALSE;
+            res->Type = QSP_TYPE_TUPLE;
             break;
         case QSP_TYPE_NUM:
         case QSP_TYPE_STR:
-            qspConvertVariantTo(arg1, QSP_TYPE_STR);
-            qspConvertVariantTo(arg2, QSP_TYPE_STR);
-
-            QSP_PSTR(res) = qspConcatText(QSP_PSTR(arg1), QSP_PSTR(arg2));
+            if (!qspConvertVariantTo(arg1, QSP_TYPE_STR) || !qspConvertVariantTo(arg2, QSP_TYPE_STR))
+                return QSP_FALSE;
+            if (!qspConcatText(QSP_PSTR(arg1), QSP_PSTR(arg2), &QSP_PSTR(res)))
+                return QSP_FALSE;
             res->Type = QSP_TYPE_STR;
             break;
         default:
             qspSetError(QSP_ERR_INTERNAL);
-            return;
+            return QSP_FALSE;
         }
         break;
     default:
         qspSetError(QSP_ERR_INTERNAL);
-        return;
+        return QSP_FALSE;
     }
+    return QSP_TRUE;
 }
 
 QSP_BOOL qspAutoConvertCombine(QSPVariant *arg1, QSPVariant *arg2, QSP_CHAR op, QSPVariant *res)
@@ -506,6 +506,11 @@ QSP_BOOL qspAutoConvertCombine(QSPVariant *arg1, QSPVariant *arg2, QSP_CHAR op, 
         {
             int i;
             QSPField *fields = (QSPField *)malloc(tuple->FieldsCount * sizeof(QSPField));
+            if (!fields)
+            {
+                qspSetError(QSP_ERR_MEMORY);
+                return QSP_FALSE;
+            }
             for (i = 0; i < tuple->FieldsCount; ++i)
             {
                 if (!qspAutoConvertCombine(&tuple->Fields[i].Value, arg2, op, &fields[i].Value))
@@ -516,8 +521,7 @@ QSP_BOOL qspAutoConvertCombine(QSPVariant *arg1, QSPVariant *arg2, QSP_CHAR op, 
                 }
                 fields[i].NameIndex = tuple->Fields[i].NameIndex;
             }
-            QSP_PTUPLE(res).Fields = fields;
-            QSP_PTUPLE(res).FieldsCount = tuple->FieldsCount;
+            QSP_PTUPLE(res) = qspTupleFromFields(fields, tuple->FieldsCount);
         }
         else
             QSP_PTUPLE(res) = qspNullTuple;
@@ -531,6 +535,11 @@ QSP_BOOL qspAutoConvertCombine(QSPVariant *arg1, QSPVariant *arg2, QSP_CHAR op, 
         {
             int i;
             QSPField *fields = (QSPField *)malloc(tuple->FieldsCount * sizeof(QSPField));
+            if (!fields)
+            {
+                qspSetError(QSP_ERR_MEMORY);
+                return QSP_FALSE;
+            }
             for (i = 0; i < tuple->FieldsCount; ++i)
             {
                 if (!qspAutoConvertCombine(arg1, &tuple->Fields[i].Value, op, &fields[i].Value))
@@ -541,8 +550,7 @@ QSP_BOOL qspAutoConvertCombine(QSPVariant *arg1, QSPVariant *arg2, QSP_CHAR op, 
                 }
                 fields[i].NameIndex = tuple->Fields[i].NameIndex;
             }
-            QSP_PTUPLE(res).Fields = fields;
-            QSP_PTUPLE(res).FieldsCount = tuple->FieldsCount;
+            QSP_PTUPLE(res) = qspTupleFromFields(fields, tuple->FieldsCount);
         }
         else
             QSP_PTUPLE(res) = qspNullTuple;
@@ -554,10 +562,7 @@ QSP_BOOL qspAutoConvertCombine(QSPVariant *arg1, QSPVariant *arg2, QSP_CHAR op, 
         return qspSumSimpleVariants(arg1, arg2, res);
 
     if (!qspConvertVariantTo(arg1, QSP_TYPE_NUM) || !qspConvertVariantTo(arg2, QSP_TYPE_NUM))
-    {
-        qspSetError(QSP_ERR_TYPEMISMATCH);
         return QSP_FALSE;
-    }
 
     switch (op)
     {
@@ -583,7 +588,7 @@ QSP_BOOL qspAutoConvertCombine(QSPVariant *arg1, QSPVariant *arg2, QSP_CHAR op, 
     return QSP_TRUE;
 }
 
-void qspMultiplyVariantByNum(QSPVariant *val, QSP_BIGINT num, QSPVariant *res)
+QSP_BOOL qspMultiplyVariantByNum(QSPVariant *val, QSP_BIGINT num, QSPVariant *res)
 {
     switch (QSP_BASETYPE(val->Type))
     {
@@ -593,23 +598,20 @@ void qspMultiplyVariantByNum(QSPVariant *val, QSP_BIGINT num, QSPVariant *res)
     case QSP_TYPE_TUPLE:
         {
             QSPVariant multiplier = qspNumVariant(num);
-            qspAutoConvertCombine(&multiplier, val, QSP_MUL_CHAR, res);
+            return qspAutoConvertCombine(&multiplier, val, QSP_MUL_CHAR, res);
         }
-        break;
     case QSP_TYPE_NUM:
     case QSP_TYPE_STR:
         if (!qspConvertVariantTo(val, QSP_TYPE_NUM))
-        {
-            qspSetError(QSP_ERR_TYPEMISMATCH);
-            return;
-        }
+            return QSP_FALSE;
         QSP_PNUM(res) = qspMultiplyNums(num, QSP_PNUM(val));
         res->Type = QSP_TYPE_NUM;
         break;
     default:
         qspSetError(QSP_ERR_INTERNAL);
-        return;
+        return QSP_FALSE;
     }
+    return QSP_TRUE;
 }
 
 INLINE unsigned int qspAddVariantToKeyHash(unsigned int hash, QSPVariant *val)

@@ -82,9 +82,9 @@ JNIEXPORT jstring JNICALL Java_com_libqsp_jni_QSPLib_getVarsDesc
 /*
  * Class:     com_libqsp_jni_QSPLib
  * Method:    setInputStrText
- * Signature: (Ljava/lang/String;)V
+ * Signature: (Ljava/lang/String;)Z
  */
-JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_setInputStrText
+JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_setInputStrText
   (JNIEnv *, jobject, jstring);
 
 /*

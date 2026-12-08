@@ -62,11 +62,11 @@
     extern jfieldID qspVarItemKeyField;
 
     jstring qspToJavaString(JNIEnv *env, QSPString str);
-    QSPString qspFromJavaString(JNIEnv *env, jstring str);
+    QSP_BOOL qspFromJavaString(JNIEnv *env, jstring str, QSPString *res);
     jobject qspToJavaListItem(JNIEnv *env, QSPString name, QSPString image);
     jobject qspToJavaObjectItem(JNIEnv *env, QSPString name, QSPString title, QSPString image);
     jobject qspToJavaVariant(JNIEnv *env, QSPVariant *value);
-    QSPVariant qspFromJavaVariant(JNIEnv *env, jobject variant);
+    QSP_BOOL qspFromJavaVariant(JNIEnv *env, jobject variant, QSPVariant *res);
     jobject qspToJavaVarItem(JNIEnv *env, QSPVariant *value, QSPVariant *key);
 
     QSP_BOOL qspOpenQuestFromFILE(FILE *f);

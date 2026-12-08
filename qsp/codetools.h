@@ -26,12 +26,18 @@
         QSP_ARG_LITERAL /* constant value */
     };
 
+    enum
+    {
+        QSP_CODE_TOPLEVEL = 1 << 0, /* code of location */
+        QSP_CODE_SINGLELINE = 1 << 1 /* single-line code */
+    };
+
     typedef struct
     {
         union
         {
             QSPString Text; /* QSP_ARG_EMPTY, QSP_ARG_EXPRESSION */
-            QSPMathExpression *Expression; /* QSP_ARG_COMPILED */
+            QSPMathExp *CompiledExp; /* QSP_ARG_COMPILED */
             QSPVariant Value; /* QSP_ARG_LITERAL */
         } Data;
         QSP_TINYINT Type; /* selects the member of Data */
@@ -64,7 +70,7 @@
     {
         QSP_TINYINT Stat; /* selects the member of Data */
         QSP_TINYINT ErrorCode;
-        QSP_TINYINT ArgsCount; /* of Data.Args or Data.Act->Args */
+        QSP_TINYINT ArgsCount; /* of Data.Args */
         int EndPos;
         union
         {
@@ -75,15 +81,14 @@
         } Data; /* 0 for invalid statement, ErrorCode stores the error */
     } QSPCachedStat;
 
-    typedef struct
+    typedef struct QSPLineOfCode_s
     {
         QSPString Str;
         int LineNum;
         int LinesToEnd; /* lines to skip to reach the end of multiline block */
-        int LinesToElse; /* lines to skip to reach the next ELSE branch within multiline block */
+        int LinesToElse; /* lines to skip to reach the next ELSE branch or the end of multiline block */
         QSPCachedStat *Stats;
         int StatsCount;
-        QSP_BOOL IsMultiline;
     } QSPLineOfCode;
 
     typedef struct QSPCachedLoop_s
@@ -99,11 +104,11 @@
         int LineIndex;
     } QSPCodeLabel;
 
-    typedef struct
+    typedef struct QSPCodeBlock_s
     {
         QSPLineOfCode *Lines;
         int LinesCount;
-        QSP_BOOL IsTopLevel;
+        QSP_TINYINT Flags;
         QSPCodeLabel *Labels;
         int LabelsCount;
         int RefsCount;
@@ -112,6 +117,7 @@
     typedef struct QSPCachedAct_s
     {
         QSPCachedArg Args[2]; /* the name & the image */
+        QSP_TINYINT ArgsCount;
         QSPCodeBlock *OnPressCode; /* single-line ACT only, prepared on the first execution */
     } QSPCachedAct;
 
@@ -129,39 +135,68 @@
     } QSPCachedCodeBlocksBucket;
 
     /* External functions */
-    void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum);
+    QSP_BOOL qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum, QSP_TINYINT codeFlags);
     void qspFreePrepLines(QSPLineOfCode *lines, int count);
-    QSPString qspJoinPrepLines(QSPLineOfCode *s, int count, QSPString delim);
-    int qspCollectLabels(QSPLineOfCode *lines, int linesCount, QSPCodeLabel **labels);
+    QSP_BOOL qspCollectLabels(QSPLineOfCode *lines, int linesCount, QSPCodeLabel **labels, int *count);
     void qspFreeLabels(QSPCodeLabel *labels, int count);
     QSP_CHAR *qspDelimPos(QSPString txt, QSP_CHAR ch);
     QSP_BOOL qspUnquoteToNewText(QSPString *s, QSPString *text);
     QSP_CHAR *qspKeywordPos(QSPString txt, QSPString str, QSP_BOOL isIsolated);
     void qspPrepareStringToExecution(QSPString *str);
-    QSPCodeBlock *qspPreprocessData(QSPString data, QSP_BOOL isTopLevel);
+    QSP_BOOL qspPreprocessData(QSPString data, QSP_TINYINT flags, QSPCodeBlock **res);
     void qspClearAllCodeBlocks(QSP_BOOL toInit);
-    QSPCodeBlock *qspGetCachedCodeBlock(QSPString s);
+    QSP_BOOL qspGetCachedCodeBlock(QSPString s, QSPCodeBlock **res);
     QSP_BOOL qspParseTargetFields(QSPCachedTarget *target);
-    QSP_BOOL qspCalculateTargetFields(QSPCachedTarget *target, QSPField *fields, QSP_TINYINT mode);
+    QSP_BOOL qspCalculateTargetFields(QSPCachedTarget *target, QSP_BOOL toIntern, QSPField *fields);
     QSP_BOOL qspCalculateArgValue(QSPCachedArg *arg, QSPVariant *res);
 
-    INLINE QSPCodeBlock *qspNewCodeBlock(QSPLineOfCode *lines, int linesCount, QSP_BOOL isTopLevel)
+    INLINE QSP_BOOL qspNewCodeBlock(QSPLineOfCode *lines, int linesCount, QSP_TINYINT flags, QSPCodeBlock **res)
     {
         QSPCodeBlock *code = (QSPCodeBlock *)malloc(sizeof(QSPCodeBlock));
+        if (!code)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return QSP_FALSE;
+        }
         code->Lines = lines;
         code->LinesCount = linesCount;
-        code->IsTopLevel = isTopLevel;
-        code->LabelsCount = qspCollectLabels(lines, linesCount, &code->Labels);
+        code->Flags = flags;
         code->RefsCount = 1;
-        return code;
+        if (!qspCollectLabels(lines, linesCount, &code->Labels, &code->LabelsCount))
+        {
+            free(code);
+            return QSP_FALSE;
+        }
+        *res = code;
+        return QSP_TRUE;
     }
 
-    INLINE QSPCodeBlock *qspNewSinglelineCodeBlock(QSPString str, int lineNum, QSP_BOOL isTopLevel)
+    INLINE QSP_BOOL qspNewCodeBlockFromLine(QSPString str, int lineNum, QSP_TINYINT flags, QSPCodeBlock **res)
     {
+        QSPString lineStr;
         QSPLineOfCode *line = (QSPLineOfCode *)malloc(sizeof(QSPLineOfCode));
-        qspInitLineOfCode(line, qspCopyToNewText(str), lineNum); /* the line takes the copy */
-        line->IsMultiline = QSP_FALSE; /* a part of a single-line statement */
-        return qspNewCodeBlock(line, 1, isTopLevel);
+        if (!line)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return QSP_FALSE;
+        }
+        if (!qspCopyToNewText(str, &lineStr))
+        {
+            free(line);
+            return QSP_FALSE;
+        }
+        if (!qspInitLineOfCode(line, lineStr, lineNum, flags)) /* the line takes the copy */
+        {
+            qspFreeString(&lineStr);
+            free(line);
+            return QSP_FALSE;
+        }
+        if (!qspNewCodeBlock(line, 1, flags, res))
+        {
+            qspFreePrepLines(line, 1);
+            return QSP_FALSE;
+        }
+        return QSP_TRUE;
     }
 
     INLINE void qspAcquireCodeBlock(QSPCodeBlock *code)

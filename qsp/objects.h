@@ -42,8 +42,8 @@
     /* External functions */
     void qspClearAllObjects(QSP_BOOL toInit);
     void qspClearAllObjectsWithEvents(void);
-    int qspObjsCountByName(QSPString objName);
-    QSPString qspGetAllObjectsAsCode(void);
+    QSP_BOOL qspObjsCountByName(QSPString objName, int *res);
+    QSP_BOOL qspGetAllObjectsAsCode(QSPString *res);
     QSP_BOOL qspGetObjectInfoByIndex(int index, QSPObjectItem *info);
     /* Statements */
     void qspStatementAddObject(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT extArg);

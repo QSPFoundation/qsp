@@ -68,13 +68,16 @@ INLINE int qspSearchIncFile(QSPString file);
 INLINE void qspIncludeGameFile(QSPString file);
 INLINE void qspRestoreCurrentIncFiles(void);
 INLINE void qspRemoveIncFile(QSPString file);
-INLINE QSP_BOOL qspCheckGame(QSPString *strs, int count, QSP_BOOL isUCS);
-INLINE int qspPrepareGameData(void *data, int dataSize, QSPString **strs, QSP_BOOL *isUCS);
-INLINE void qspLoadGameData(QSPString *strs, QSP_BOOL isUCS);
-INLINE QSP_BOOL qspSkipLines(int totalLinesCount, int linesToSkip, int *index);
-INLINE QSP_BOOL qspGetIntValueAndSkipLine(QSPString *strs, int totalLinesCount, int *index, QSP_BOOL isUCS, int *value);
-INLINE QSP_BOOL qspCheckVarNameAndSkipLine(QSPString *strs, int totalLinesCount, int *index, QSP_BOOL isUCS);
-INLINE QSP_BOOL qspCheckGameStatus(QSPString *strs, int strsCount, QSP_BOOL isUCS);
+INLINE QSP_BOOL qspCheckGame(QSPString *rawStrs, QSPString *strs, int count);
+INLINE QSP_BOOL qspPrepareGameData(void *data, int dataSize, QSPFileStrs *res);
+INLINE QSP_BOOL qspLoadGameData(QSPString *rawStrs, QSPString *strs);
+INLINE QSP_BOOL qspAppendGameStatus(QSPBufFileStrs *fileStrs, QSP_BIGINT msecsCount);
+INLINE QSP_BOOL qspSkipLines(int totalLinesCount, int *index, int linesToSkip);
+INLINE QSP_BOOL qspGetIntValueAndSkipLine(QSPString *strs, int totalLinesCount, int *index, int *value);
+INLINE QSP_BOOL qspCheckVarNameAndSkipLine(QSPString *strs, int totalLinesCount, int *index);
+INLINE QSP_BOOL qspCheckGameStatus(QSPString *rawStrs, QSPString *strs, int strsCount, QSP_BOOL toCheckCRC);
+INLINE void qspFreeLoadedGameState(QSPLoadedGameState *state);
+INLINE QSP_BOOL qspLoadGameStatus(QSPString *strs, int strsCount, QSPLoadedGameState *res);
 
 INLINE int qspCRC(void *data, int len)
 {
@@ -123,7 +126,9 @@ INLINE void qspIncludeGameFile(QSPString file)
         qspSetError(QSP_ERR_CANTINCFILE);
         return;
     }
-    qspCurIncFiles[qspCurIncFilesCount++] = qspCopyToNewText(file);
+    if (!qspCopyToNewText(file, qspCurIncFiles + qspCurIncFilesCount))
+        return;
+    ++qspCurIncFilesCount;
     qspCallIncludeGame(file);
 }
 
@@ -135,7 +140,8 @@ INLINE void qspRestoreCurrentIncFiles(void)
     if (qspLocationState != oldLocationState) return;
     /* Copy files, the host can change the includes */
     count = qspCurIncFilesCount;
-    qspCopyStrs(&files, qspCurIncFiles, 0, count);
+    if (!qspCopyStrs(qspCurIncFiles, 0, count, &files))
+        return;
     for (i = 0; i < count; ++i)
     {
         if (qspIsAnyString(files[i]))
@@ -208,14 +214,14 @@ QSP_BOOL qspRestartGame(QSP_BOOL toReset)
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspCheckGame(QSPString *strs, int count, QSP_BOOL isUCS)
+INLINE QSP_BOOL qspCheckGame(QSPString *rawStrs, QSPString *strs, int count)
 {
     int i, ind;
     QSP_BIGINT locsCount, actsCount;
-    QSP_BOOL isLatestFormat = qspStrsEqual(strs[0], QSP_STATIC_STR(QSP_GAMEID));
+    QSP_BOOL isLatestFormat = qspStrsEqual(rawStrs[0], QSP_STATIC_STR(QSP_GAMEID));
     ind = (isLatestFormat ? 4 : 30);
     if (ind >= count) return QSP_FALSE;
-    locsCount = (isLatestFormat ? qspReadEncodedIntVal(strs[3], isUCS) : qspStrToNum(strs[0], 0));
+    locsCount = (isLatestFormat ? qspStrToNum(strs[3], 0) : qspStrToNum(rawStrs[0], 0));
     if (locsCount <= 0) return QSP_FALSE;
     for (i = 0; i < locsCount; ++i)
     {
@@ -223,7 +229,7 @@ INLINE QSP_BOOL qspCheckGame(QSPString *strs, int count, QSP_BOOL isUCS)
         if ((ind += 3) >= count) return QSP_FALSE;
         if (isLatestFormat)
         {
-            actsCount = qspReadEncodedIntVal(strs[ind++], isUCS);
+            actsCount = qspStrToNum(strs[ind++], 0);
             if (actsCount < 0 || actsCount > QSP_MAXACTIONS) return QSP_FALSE;
         }
         else
@@ -234,80 +240,88 @@ INLINE QSP_BOOL qspCheckGame(QSPString *strs, int count, QSP_BOOL isUCS)
     return QSP_TRUE;
 }
 
-INLINE int qspPrepareGameData(void *data, int dataSize, QSPString **strs, QSP_BOOL *isUCS)
+INLINE QSP_BOOL qspPrepareGameData(void *data, int dataSize, QSPFileStrs *res)
 {
-    int count;
-    QSPString gameString;
-    *isUCS = (dataSize >= 2 && *((unsigned char *)data + 1) == 0);
-    gameString = qspStringFromFileData(data, dataSize, *isUCS);
-    count = qspSplitStr(gameString, QSP_STATIC_STR(QSP_STRSDELIM), strs);
-    qspFreeString(&gameString);
-    if (!qspCheckGame(*strs, count, *isUCS))
+    QSPFileStrs fileStrs;
+    if (!qspStrsFromFileData(data, dataSize, &fileStrs))
+        return QSP_FALSE;
+    if (!qspCheckGame(fileStrs.RawStrs, fileStrs.Strs, fileStrs.StrsCount))
     {
         qspSetError(QSP_ERR_CANTLOADFILE);
-        qspFreeStrs(*strs, count);
-        return -1;
+        qspFreeFileStrs(&fileStrs);
+        return QSP_FALSE;
     }
-    return count;
+    *res = fileStrs;
+    return QSP_TRUE;
 }
 
-INLINE void qspLoadGameData(QSPString *strs, QSP_BOOL isUCS)
+INLINE QSP_BOOL qspLoadGameData(QSPString *rawStrs, QSPString *strs)
 {
     QSP_BOOL isLatestFormat;
     QSPLocation *curLoc;
     QSPLocAct *curAct;
-    QSPString str;
     int i, j, ind, locsCount, actsCount;
-    isLatestFormat = qspStrsEqual(strs[0], QSP_STATIC_STR(QSP_GAMEID));
-    locsCount = (isLatestFormat ? qspReadEncodedIntVal(strs[3], isUCS) : qspStrToNum(strs[0], 0));
+    isLatestFormat = qspStrsEqual(rawStrs[0], QSP_STATIC_STR(QSP_GAMEID));
+    locsCount = (isLatestFormat ? qspStrToNum(strs[3], 0) : qspStrToNum(rawStrs[0], 0));
     ind = (isLatestFormat ? 4 : 30);
     for (i = 0; i < locsCount; ++i)
     {
-        str = qspDecodeString(strs[ind++], isUCS);
-        curLoc = qspAddLocation(str); /* the first location with the name wins */
-        qspFreeString(&str);
+        if (!qspAddLocation(strs[ind++], &curLoc)) /* the first location with the name wins */
+            return QSP_FALSE;
         if (curLoc)
         {
-            curLoc->Desc = qspDecodeString(strs[ind++], isUCS);
-            str = qspDecodeString(strs[ind++], isUCS);
-            curLoc->OnVisitCode = qspPreprocessData(str, QSP_TRUE);
-            qspFreeString(&str);
+            curLoc->Desc = qspMoveToNewText(&strs[ind++]);
+            if (!qspPreprocessData(strs[ind++], QSP_CODE_TOPLEVEL, &curLoc->OnVisitCode))
+                return QSP_FALSE;
         }
         else
             ind += 2;
-        actsCount = (isLatestFormat ? qspReadEncodedIntVal(strs[ind++], isUCS) : 20);
+        actsCount = (isLatestFormat ? qspStrToNum(strs[ind++], 0) : 20);
         if (curLoc)
         {
-            curLoc->ActionsCount = actsCount;
             if (actsCount)
             {
                 curAct = curLoc->Actions = (QSPLocAct *)malloc(actsCount * sizeof(QSPLocAct));
+                if (!curAct)
+                {
+                    qspSetError(QSP_ERR_MEMORY);
+                    return QSP_FALSE;
+                }
                 for (j = 0; j < actsCount; ++j, ++curAct)
                 {
-                    curAct->Image = (isLatestFormat ? qspDecodeString(strs[ind++], isUCS) : qspNullString);
-                    curAct->Desc = qspDecodeString(strs[ind++], isUCS);
-                    str = qspDecodeString(strs[ind++], isUCS);
-                    curAct->OnPressCode = qspPreprocessData(str, QSP_TRUE);
-                    qspFreeString(&str);
+                    curAct->Image = (isLatestFormat ? qspMoveToNewText(&strs[ind++]) : qspNullString);
+                    curAct->Desc = qspMoveToNewText(&strs[ind++]);
+                    if (!qspPreprocessData(strs[ind++], QSP_CODE_TOPLEVEL, &curAct->OnPressCode))
+                    {
+                        qspFreeString(&curAct->Image);
+                        qspFreeString(&curAct->Desc);
+                        return QSP_FALSE;
+                    }
+                    ++curLoc->ActionsCount;
                 }
             }
         }
         else
             ind += actsCount * (isLatestFormat ? 3 : 2);
     }
+    return QSP_TRUE;
 }
 
 QSP_BOOL qspOpenGame(void *data, int dataSize)
 {
-    QSP_BOOL isUCS;
-    QSPString *strs;
-    int count = qspPrepareGameData(data, dataSize, &strs, &isUCS);
-    if (count < 0) return QSP_FALSE;
+    QSPFileStrs fileStrs;
+    if (!qspPrepareGameData(data, dataSize, &fileStrs))
+        return QSP_FALSE;
     qspClearAllIncludes(QSP_FALSE);
     qspTruncateWorld(0); /* clear the world */
     qspAdvanceNamesGeneration(); /* names are used by the preprocessed code */
-    qspLoadGameData(strs, isUCS);
-    qspFreeStrs(strs, count);
+    if (!qspLoadGameData(fileStrs.RawStrs, fileStrs.Strs))
+    {
+        qspFreeFileStrs(&fileStrs);
+        qspTruncateWorld(0);
+        return QSP_FALSE;
+    }
+    qspFreeFileStrs(&fileStrs);
     qspMainLocsCount = qspLocsCount;
     qspQstCRC = qspCRC(data, dataSize);
     return QSP_TRUE;
@@ -315,9 +329,8 @@ QSP_BOOL qspOpenGame(void *data, int dataSize)
 
 QSP_BOOL qspIncludeGame(QSPString file, void *data, int dataSize)
 {
-    QSP_BOOL isUCS;
-    QSPString *strs;
-    int count, fileIndex, oldLocsCount;
+    QSPFileStrs fileStrs;
+    int fileIndex, oldLocsCount;
     if (!qspMainLocsCount)
     {
         qspSetError(QSP_ERR_GAMENOTLOADED);
@@ -334,18 +347,27 @@ QSP_BOOL qspIncludeGame(QSPString file, void *data, int dataSize)
         qspSetError(QSP_ERR_CANTINCFILE);
         return QSP_FALSE;
     }
-    count = qspPrepareGameData(data, dataSize, &strs, &isUCS);
-    if (count < 0) return QSP_FALSE;
+    if (!qspPrepareGameData(data, dataSize, &fileStrs))
+        return QSP_FALSE;
     oldLocsCount = qspLocsCount;
-    qspLoadGameData(strs, isUCS);
-    qspFreeStrs(strs, count);
+    if (!qspLoadGameData(fileStrs.RawStrs, fileStrs.Strs))
+    {
+        qspFreeFileStrs(&fileStrs);
+        qspTruncateWorld(oldLocsCount);
+        return QSP_FALSE;
+    }
+    qspFreeFileStrs(&fileStrs);
     if (qspLocsCount > oldLocsCount)
     {
         int i;
         if (fileIndex < 0)
         {
+            if (!qspCopyToNewText(file, qspCurIncFiles + qspCurIncFilesCount))
+            {
+                qspTruncateWorld(oldLocsCount);
+                return QSP_FALSE;
+            }
             fileIndex = qspCurIncFilesCount++;
-            qspCurIncFiles[fileIndex] = qspCopyToNewText(file);
         }
         /* Added locations are always at the end */
         for (i = oldLocsCount; i < qspLocsCount; ++i)
@@ -354,23 +376,167 @@ QSP_BOOL qspIncludeGame(QSPString file, void *data, int dataSize)
     return QSP_TRUE;
 }
 
-QSP_BOOL qspSaveGameStatus(void *buf, int *bufSize, QSP_BOOL isUCS)
+INLINE QSP_BOOL qspAppendGameStatus(QSPBufFileStrs *fileStrs, QSP_BIGINT msecsCount)
 {
-    void *gameData;
     QSPLineOfCode *line;
     QSPLocation *loc;
     QSPString locName;
-    QSPBufString bufString;
     QSPVar *var;
     QSPVarData *varData;
+    int i, j, varsCount;
+    locName = (qspCurLoc ? qspCurLoc->Name : qspNullString);
+    if (!qspAppendRawStrVal(fileStrs, QSP_STATIC_STR(QSP_SAVEDGAMEID)))
+        return QSP_FALSE;
+    if (!qspAppendRawStrVal(fileStrs, QSP_STATIC_STR(QSP_VER)))
+        return QSP_FALSE;
+    if (!qspAppendIntVal(fileStrs, qspQstCRC))
+        return QSP_FALSE;
+    if (!qspAppendIntVal(fileStrs, msecsCount))
+        return QSP_FALSE;
+    if (!qspAppendIntVal(fileStrs, qspCurSelAction))
+        return QSP_FALSE;
+    if (!qspAppendIntVal(fileStrs, qspCurSelObject))
+        return QSP_FALSE;
+    if (!qspAppendStrVal(fileStrs, qspViewPath))
+        return QSP_FALSE;
+    if (!qspAppendStrVal(fileStrs, qspCurInput))
+        return QSP_FALSE;
+    if (!qspAppendStrVal(fileStrs, qspBufStringToString(qspCurDesc)))
+        return QSP_FALSE;
+    if (!qspAppendStrVal(fileStrs, qspBufStringToString(qspCurVars)))
+        return QSP_FALSE;
+    if (!qspAppendStrVal(fileStrs, locName))
+        return QSP_FALSE;
+    if (!qspAppendIntVal(fileStrs, qspCurWindowsDisplayState))
+        return QSP_FALSE;
+    if (!qspAppendIntVal(fileStrs, qspTimerInterval))
+        return QSP_FALSE;
+    if (!qspAppendIntVal(fileStrs, qspPLFilesCount))
+        return QSP_FALSE;
+    for (i = 0; i < qspPLFilesCount; ++i)
+    {
+        if (!qspAppendStrVal(fileStrs, qspPLFiles[i].Name))
+            return QSP_FALSE;
+        if (!qspAppendIntVal(fileStrs, qspPLFiles[i].Volume))
+            return QSP_FALSE;
+    }
+    if (!qspAppendIntVal(fileStrs, qspCurIncFilesCount))
+        return QSP_FALSE;
+    for (i = 0; i < qspCurIncFilesCount; ++i)
+    {
+        if (!qspAppendStrVal(fileStrs, qspCurIncFiles[i]))
+            return QSP_FALSE;
+    }
+    if (!qspAppendIntVal(fileStrs, qspCurActsCount))
+        return QSP_FALSE;
+    for (i = 0; i < qspCurActsCount; ++i)
+    {
+        if (!qspAppendStrVal(fileStrs, qspCurActions[i].Desc))
+            return QSP_FALSE;
+        if (!qspAppendStrVal(fileStrs, qspCurActions[i].Image))
+            return QSP_FALSE;
+        if (!qspAppendIntVal(fileStrs, qspCurActions[i].OnPressLinesCount))
+            return QSP_FALSE;
+        if (qspCurActions[i].OnPressLinesCount)
+        {
+            if (!qspAppendIntVal(fileStrs, qspCurActions[i].OnPressCode->Flags))
+                return QSP_FALSE;
+            line = qspCurActions[i].OnPressCode->Lines + qspCurActions[i].OnPressStartLine;
+            for (j = 0; j < qspCurActions[i].OnPressLinesCount; ++j, ++line)
+            {
+                if (!qspAppendStrVal(fileStrs, line->Str))
+                    return QSP_FALSE;
+                if (!qspAppendIntVal(fileStrs, line->LineNum))
+                    return QSP_FALSE;
+            }
+        }
+        loc = qspCurActions[i].Location;
+        locName = (loc ? loc->Name : qspNullString);
+        if (!qspAppendStrVal(fileStrs, locName))
+            return QSP_FALSE;
+        if (!qspAppendIntVal(fileStrs, qspCurActions[i].ActIndex))
+            return QSP_FALSE;
+        if (!qspAppendIntVal(fileStrs, qspCurActions[i].TopLineNum))
+            return QSP_FALSE;
+    }
+    if (!qspAppendIntVal(fileStrs, qspCurObjsCount))
+        return QSP_FALSE;
+    for (i = 0; i < qspCurObjsCount; ++i)
+    {
+        if (!qspAppendStrVal(fileStrs, qspCurObjects[i].Name))
+            return QSP_FALSE;
+        if (!qspAppendStrVal(fileStrs, qspCurObjects[i].Image))
+            return QSP_FALSE;
+    }
+    if (!qspAppendIntVal(fileStrs, qspCurObjsGroupsCount))
+        return QSP_FALSE;
+    for (i = 0; i < qspCurObjsGroupsCount; ++i)
+    {
+        if (!qspAppendStrVal(fileStrs, qspCurObjsGroups[i].Name))
+            return QSP_FALSE;
+        if (!qspAppendStrVal(fileStrs, qspCurObjsGroups[i].Desc))
+            return QSP_FALSE;
+        if (!qspAppendStrVal(fileStrs, qspCurObjsGroups[i].Image))
+            return QSP_FALSE;
+        if (!qspAppendIntVal(fileStrs, qspCurObjsGroups[i].UpdatedFields))
+            return QSP_FALSE;
+        if (!qspAppendIntVal(fileStrs, qspCurObjsGroups[i].ObjsCount))
+            return QSP_FALSE;
+    }
+    /* We don't save empty variables */
+    varsCount = 0;
+    var = qspGlobalVars;
+    for (i = QSP_SLOTSCOUNT(qspGlobalVarsCapacity); i > 0; --i, ++var)
+    {
+        if (var->NameIndex && qspGetVarData(var)->ValsCount)
+            ++varsCount;
+    }
+    if (!qspAppendIntVal(fileStrs, varsCount))
+        return QSP_FALSE;
+    var = qspGlobalVars;
+    for (i = QSP_SLOTSCOUNT(qspGlobalVarsCapacity); i > 0; --i, ++var)
+    {
+        if (var->NameIndex)
+        {
+            varData = qspGetVarData(var);
+            if (varData->ValsCount)
+            {
+                if (!qspAppendStrVal(fileStrs, qspGetNameText(var->NameIndex)))
+                    return QSP_FALSE;
+                if (!qspAppendIntVal(fileStrs, varData->ValsCount))
+                    return QSP_FALSE;
+                for (j = 0; j < varData->ValsCount; ++j)
+                {
+                    if (!qspAppendVariant(fileStrs, varData->Values[j]))
+                        return QSP_FALSE;
+                }
+                if (!qspAppendIntVal(fileStrs, varData->KeysCount))
+                    return QSP_FALSE;
+                for (j = 0; j < varData->KeysCount; ++j)
+                {
+                    if (!qspAppendIntVal(fileStrs, varData->Keys[j].Index))
+                        return QSP_FALSE;
+                    if (!qspAppendVariant(fileStrs, varData->Keys[j].Key))
+                        return QSP_FALSE;
+                }
+            }
+        }
+    }
+    return QSP_TRUE;
+}
+
+QSP_BOOL qspSaveGameStatus(void *buf, int *bufSize, QSP_BOOL isUCS)
+{
+    QSPBufFileStrs fileStrs;
     QSP_BIGINT msecsCount;
-    int i, j, varsCount, dataSize, oldLocationState = qspLocationState;
+    int dataSize, oldLocationState;
     if (!qspMainLocsCount)
     {
         qspSetError(QSP_ERR_GAMENOTLOADED);
         *bufSize = 0;
         return QSP_FALSE;
     }
+    oldLocationState = qspLocationState;
     /* Call ONGSAVE without local variables */
     qspExecLocByVarNameWithArgs(QSP_STATIC_STR(QSP_LOC_GAMETOBESAVED), 0, 0);
     if (qspLocationState != oldLocationState)
@@ -390,398 +556,426 @@ QSP_BOOL qspSaveGameStatus(void *buf, int *bufSize, QSP_BOOL isUCS)
         *bufSize = 0;
         return QSP_FALSE;
     }
-    bufString = qspNewBufString(0, 2048);
-    locName = (qspCurLoc ? qspCurLoc->Name : qspNullString);
-    qspAppendStrVal(&bufString, QSP_STATIC_STR(QSP_SAVEDGAMEID));
-    qspAppendStrVal(&bufString, QSP_STATIC_STR(QSP_VER));
-    qspAppendEncodedIntVal(&bufString, qspQstCRC, isUCS);
-    qspAppendEncodedIntVal(&bufString, msecsCount, isUCS);
-    qspAppendEncodedIntVal(&bufString, qspCurSelAction, isUCS);
-    qspAppendEncodedIntVal(&bufString, qspCurSelObject, isUCS);
-    qspAppendEncodedStrVal(&bufString, qspViewPath, isUCS);
-    qspAppendEncodedStrVal(&bufString, qspCurInput, isUCS);
-    qspAppendEncodedStrVal(&bufString, qspBufStringToString(qspCurDesc), isUCS);
-    qspAppendEncodedStrVal(&bufString, qspBufStringToString(qspCurVars), isUCS);
-    qspAppendEncodedStrVal(&bufString, locName, isUCS);
-    qspAppendEncodedIntVal(&bufString, qspCurWindowsDisplayState, isUCS);
-    qspAppendEncodedIntVal(&bufString, qspTimerInterval, isUCS);
-    qspAppendEncodedIntVal(&bufString, qspPLFilesCount, isUCS);
-    for (i = 0; i < qspPLFilesCount; ++i)
+    fileStrs = qspNewBufFileStrs(isUCS, 2048);
+    if (!qspAppendGameStatus(&fileStrs, msecsCount))
     {
-        qspAppendEncodedStrVal(&bufString, qspPLFiles[i].Name, isUCS);
-        qspAppendEncodedIntVal(&bufString, qspPLFiles[i].Volume, isUCS);
+        *bufSize = 0;
+        qspFreeBufFileStrs(&fileStrs);
+        return QSP_FALSE;
     }
-    qspAppendEncodedIntVal(&bufString, qspCurIncFilesCount, isUCS);
-    for (i = 0; i < qspCurIncFilesCount; ++i)
-        qspAppendEncodedStrVal(&bufString, qspCurIncFiles[i], isUCS);
-    qspAppendEncodedIntVal(&bufString, qspCurActsCount, isUCS);
-    for (i = 0; i < qspCurActsCount; ++i)
+    dataSize = qspStrsToFileData(&fileStrs, buf, *bufSize);
+    qspFreeBufFileStrs(&fileStrs);
+    if (dataSize < 0)
     {
-        qspAppendEncodedStrVal(&bufString, qspCurActions[i].Desc, isUCS);
-        qspAppendEncodedStrVal(&bufString, qspCurActions[i].Image, isUCS);
-        qspAppendEncodedIntVal(&bufString, qspCurActions[i].OnPressLinesCount, isUCS);
-        if (qspCurActions[i].OnPressLinesCount)
-        {
-            line = qspCurActions[i].OnPressCode->Lines + qspCurActions[i].OnPressStartLine;
-            for (j = 0; j < qspCurActions[i].OnPressLinesCount; ++j, ++line)
-            {
-                qspAppendEncodedStrVal(&bufString, line->Str, isUCS);
-                qspAppendEncodedIntVal(&bufString, line->LineNum, isUCS);
-            }
-            qspAppendEncodedIntVal(&bufString, qspCurActions[i].OnPressCode->IsTopLevel, isUCS);
-        }
-        loc = qspCurActions[i].Location;
-        qspAppendEncodedStrVal(&bufString, (loc ? loc->Name : qspNullString), isUCS);
-        qspAppendEncodedIntVal(&bufString, qspCurActions[i].ActIndex, isUCS);
-        qspAppendEncodedIntVal(&bufString, qspCurActions[i].TopLineNum, isUCS);
+        *bufSize = 0;
+        return QSP_FALSE;
     }
-    qspAppendEncodedIntVal(&bufString, qspCurObjsCount, isUCS);
-    for (i = 0; i < qspCurObjsCount; ++i)
-    {
-        qspAppendEncodedStrVal(&bufString, qspCurObjects[i].Name, isUCS);
-        qspAppendEncodedStrVal(&bufString, qspCurObjects[i].Image, isUCS);
-    }
-    qspAppendEncodedIntVal(&bufString, qspCurObjsGroupsCount, isUCS);
-    for (i = 0; i < qspCurObjsGroupsCount; ++i)
-    {
-        qspAppendEncodedStrVal(&bufString, qspCurObjsGroups[i].Name, isUCS);
-        qspAppendEncodedStrVal(&bufString, qspCurObjsGroups[i].Desc, isUCS);
-        qspAppendEncodedStrVal(&bufString, qspCurObjsGroups[i].Image, isUCS);
-        qspAppendEncodedIntVal(&bufString, qspCurObjsGroups[i].UpdatedFields, isUCS);
-        qspAppendEncodedIntVal(&bufString, qspCurObjsGroups[i].ObjsCount, isUCS);
-    }
-    /* We don't save empty variables */
-    varsCount = 0;
-    var = qspGlobalVars;
-    for (i = QSP_SLOTSCOUNT(qspGlobalVarsCapacity); i > 0; --i, ++var)
-    {
-        if (var->NameIndex && qspGetVarData(var)->ValsCount)
-            ++varsCount;
-    }
-    qspAppendEncodedIntVal(&bufString, varsCount, isUCS);
-    var = qspGlobalVars;
-    for (i = QSP_SLOTSCOUNT(qspGlobalVarsCapacity); i > 0; --i, ++var)
-    {
-        if (var->NameIndex)
-        {
-            varData = qspGetVarData(var);
-            if (varData->ValsCount)
-            {
-                qspAppendEncodedStrVal(&bufString, qspGetNameText(var->NameIndex), isUCS);
-                qspAppendEncodedIntVal(&bufString, varData->ValsCount, isUCS);
-                for (j = 0; j < varData->ValsCount; ++j)
-                    qspAppendEncodedVariant(&bufString, varData->Values[j], isUCS);
-                qspAppendEncodedIntVal(&bufString, varData->KeysCount, isUCS);
-                for (j = 0; j < varData->KeysCount; ++j)
-                {
-                    qspAppendEncodedIntVal(&bufString, varData->Keys[j].Index, isUCS);
-                    qspAppendEncodedVariant(&bufString, varData->Keys[j].Key, isUCS);
-                }
-            }
-        }
-    }
-    gameData = qspStringToFileData(qspBufStringToString(bufString), isUCS, &dataSize);
-    qspFreeBufString(&bufString);
     if (dataSize > *bufSize)
     {
         *bufSize = dataSize;
-        free(gameData);
         return QSP_FALSE;
     }
-    memcpy(buf, gameData, dataSize);
     *bufSize = dataSize;
-    free(gameData);
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspSkipLines(int totalLinesCount, int linesToSkip, int *index)
+INLINE QSP_BOOL qspSkipLines(int totalLinesCount, int *index, int linesToSkip)
 {
     if ((*index += linesToSkip) >= totalLinesCount) return QSP_FALSE;
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspGetIntValueAndSkipLine(QSPString *strs, int totalLinesCount, int *index, QSP_BOOL isUCS, int *value)
+INLINE QSP_BOOL qspGetIntValueAndSkipLine(QSPString *strs, int totalLinesCount, int *index, int *value)
 {
     QSP_BIGINT num;
     if (*index >= totalLinesCount) return QSP_FALSE;
-    num = qspReadEncodedIntVal(strs[*index], isUCS);
+    num = qspStrToNum(strs[*index], 0);
     *value = QSP_TOINT(num);
     if (*value != num) return QSP_FALSE;
-    return qspSkipLines(totalLinesCount, 1, index);
+    return qspSkipLines(totalLinesCount, index, 1);
 }
 
-INLINE QSP_BOOL qspCheckVarNameAndSkipLine(QSPString *strs, int totalLinesCount, int *index, QSP_BOOL isUCS)
+INLINE QSP_BOOL qspCheckVarNameAndSkipLine(QSPString *strs, int totalLinesCount, int *index)
 {
-    QSPString name;
+    QSPString plainName;
     if (*index >= totalLinesCount) return QSP_FALSE;
-    name = qspDecodeString(strs[*index], isUCS);
-    if (qspIsEmpty(qspPrepareVarName(name, 0)))
-    {
-        qspFreeString(&name);
-        return QSP_FALSE;
-    }
-    qspFreeString(&name);
-    return qspSkipLines(totalLinesCount, 1, index);
+    plainName = qspPrepareVarName(strs[*index], 0);
+    if (qspIsEmpty(plainName)) return QSP_FALSE;
+    return qspSkipLines(totalLinesCount, index, 1);
 }
 
-INLINE QSP_BOOL qspCheckGameStatus(QSPString *strs, int strsCount, QSP_BOOL isUCS)
+INLINE QSP_BOOL qspCheckGameStatus(QSPString *rawStrs, QSPString *strs, int strsCount, QSP_BOOL toCheckCRC)
 {
     QSPVariant val;
     int i, j, ind, count, groupsCount, varValuesCount, keyIndex, temp, selAction, selObject;
     ind = 4;
     if (ind >= strsCount) return QSP_FALSE;
-    if (!qspStrsEqual(strs[0], QSP_STATIC_STR(QSP_SAVEDGAMEID)) ||
-        qspStrsCompare(strs[1], QSP_STATIC_STR(QSP_GAMEMINVER)) < 0 ||
-        qspStrsCompare(strs[1], QSP_STATIC_STR(QSP_VER)) > 0) return QSP_FALSE;
-    if (QSP_ISFALSE(qspGetVarNumValue(QSP_STATIC_STR(QSP_VAR_DEBUG), 0)))
+    if (!qspStrsEqual(rawStrs[0], QSP_STATIC_STR(QSP_SAVEDGAMEID)) ||
+        qspStrsCompare(rawStrs[1], QSP_STATIC_STR(QSP_GAMEMINVER)) < 0 ||
+        qspStrsCompare(rawStrs[1], QSP_STATIC_STR(QSP_VER)) > 0) return QSP_FALSE;
+    if (toCheckCRC)
     {
-        QSP_BIGINT savedCRC = qspReadEncodedIntVal(strs[2], isUCS);
+        QSP_BIGINT savedCRC = qspStrToNum(strs[2], 0);
         if (savedCRC != qspQstCRC) return QSP_FALSE;
     }
     /* qspCurSelAction */
-    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &selAction)) return QSP_FALSE;
+    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &selAction)) return QSP_FALSE;
     /* qspCurSelObject */
-    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &selObject)) return QSP_FALSE;
+    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &selObject)) return QSP_FALSE;
     /* view path, input, main desc, vars desc, location, windows state */
-    if (!qspSkipLines(strsCount, 6, &ind)) return QSP_FALSE;
+    if (!qspSkipLines(strsCount, &ind, 6)) return QSP_FALSE;
     /* qspTimerInterval */
-    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &temp)) return QSP_FALSE;
+    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &temp)) return QSP_FALSE;
     if (temp < 0) return QSP_FALSE;
     /* playlist files count */
-    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &count)) return QSP_FALSE;
+    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXPLFILES) return QSP_FALSE;
     /* playlist files: name + volume */
-    if (!qspSkipLines(strsCount, 2 * count, &ind)) return QSP_FALSE;
+    if (!qspSkipLines(strsCount, &ind, 2 * count)) return QSP_FALSE;
     /* included files count */
-    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &count)) return QSP_FALSE;
+    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXINCFILES) return QSP_FALSE;
     /* included files */
-    if (!qspSkipLines(strsCount, count, &ind)) return QSP_FALSE;
+    if (!qspSkipLines(strsCount, &ind, count)) return QSP_FALSE;
     /* qspCurActsCount */
-    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &count)) return QSP_FALSE;
+    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXACTIONS || selAction >= count) return QSP_FALSE;
     /* actions */
     for (i = 0; i < count; ++i)
     {
         /* description + image */
-        if (!qspSkipLines(strsCount, 2, &ind)) return QSP_FALSE;
+        if (!qspSkipLines(strsCount, &ind, 2)) return QSP_FALSE;
         /* lines of code count */
-        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &groupsCount)) return QSP_FALSE;
+        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &groupsCount)) return QSP_FALSE;
         if (groupsCount < 0) return QSP_FALSE;
+        if ((size_t)groupsCount > QSP_MAX_ITEMS(QSPLineOfCode))
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return QSP_FALSE;
+        }
         if (groupsCount)
         {
+            /* flags */
+            if (!qspSkipLines(strsCount, &ind, 1)) return QSP_FALSE;
             /* lines */
             for (j = 0; j < groupsCount; ++j)
             {
                 /* line of code */
-                if (!qspSkipLines(strsCount, 1, &ind)) return QSP_FALSE;
+                if (!qspSkipLines(strsCount, &ind, 1)) return QSP_FALSE;
                 /* line number */
-                if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &temp)) return QSP_FALSE;
+                if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &temp)) return QSP_FALSE;
                 if (temp < 0) return QSP_FALSE;
             }
-            /* top-level flag */
-            if (!qspSkipLines(strsCount, 1, &ind)) return QSP_FALSE;
         }
         /* action's location + source index */
-        if (!qspSkipLines(strsCount, 2, &ind)) return QSP_FALSE;
+        if (!qspSkipLines(strsCount, &ind, 2)) return QSP_FALSE;
         /* action's top-level line */
-        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &temp)) return QSP_FALSE;
+        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &temp)) return QSP_FALSE;
         if (temp < 0) return QSP_FALSE;
     }
     /* qspCurObjsCount */
-    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &count)) return QSP_FALSE;
+    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXOBJECTS || selObject >= count) return QSP_FALSE;
     /* objects: name + image */
-    if (!qspSkipLines(strsCount, 2 * count, &ind)) return QSP_FALSE;
+    if (!qspSkipLines(strsCount, &ind, 2 * count)) return QSP_FALSE;
     /* qspCurObjsGroupsCount */
-    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &count)) return QSP_FALSE;
+    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXOBJECTS) return QSP_FALSE;
     /* object groups */
     for (i = 0; i < count; ++i)
     {
         /* name + description + image */
-        if (!qspSkipLines(strsCount, 3, &ind)) return QSP_FALSE;
+        if (!qspSkipLines(strsCount, &ind, 3)) return QSP_FALSE;
         /* updatedFields */
-        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &temp)) return QSP_FALSE;
+        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &temp)) return QSP_FALSE;
         if (temp < 0) return QSP_FALSE;
         /* objects count */
-        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &temp)) return QSP_FALSE;
+        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &temp)) return QSP_FALSE;
         if (temp < 0 || temp > QSP_MAXOBJECTS) return QSP_FALSE;
     }
     /* variables count */
-    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &count)) return QSP_FALSE;
+    if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXGLOBALVARS) return QSP_FALSE;
     /* variables */
     for (i = 0; i < count; ++i)
     {
         /* variable's name */
-        if (!qspCheckVarNameAndSkipLine(strs, strsCount, &ind, isUCS)) return QSP_FALSE;
+        if (!qspCheckVarNameAndSkipLine(strs, strsCount, &ind)) return QSP_FALSE;
         /* values count */
-        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &varValuesCount)) return QSP_FALSE;
+        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &varValuesCount)) return QSP_FALSE;
         if (varValuesCount < 0) return QSP_FALSE;
+        if ((size_t)varValuesCount > QSP_MAX_ITEMS(QSPVariant))
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return QSP_FALSE;
+        }
         /* values */
         for (j = 0; j < varValuesCount; ++j)
         {
             /* var type + var value */
-            if (!qspReadEncodedVariant(strs, strsCount, &ind, isUCS, &val)) return QSP_FALSE;
+            if (!qspReadVariant(strs, strsCount, &ind, &val)) return QSP_FALSE;
             qspFreeVariant(&val);
         }
         /* keys count */
-        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &groupsCount)) return QSP_FALSE;
+        if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &groupsCount)) return QSP_FALSE;
         if (groupsCount < 0 || groupsCount > varValuesCount) return QSP_FALSE;
         /* keys */
         keyIndex = -1;
         for (j = 0; j < groupsCount; ++j)
         {
             /* value index, the positions keep growing */
-            if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, isUCS, &temp)) return QSP_FALSE;
+            if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &temp)) return QSP_FALSE;
             if (temp <= keyIndex || temp >= varValuesCount) return QSP_FALSE;
             keyIndex = temp;
             /* key type + key value */
-            if (!qspReadEncodedVariant(strs, strsCount, &ind, isUCS, &val)) return QSP_FALSE;
+            if (!qspReadVariant(strs, strsCount, &ind, &val)) return QSP_FALSE;
             qspFreeVariant(&val);
         }
     }
     return (ind == strsCount - 1); /* the last line is always empty */
 }
 
-QSP_BOOL qspOpenGameStatus(void *data, int dataSize)
+INLINE void qspFreeLoadedGameState(QSPLoadedGameState *state)
+{
+    int i;
+    qspFreeString(&state->CurLocName);
+    for (i = 0; i < state->ActsCount; ++i)
+        qspFreeString(state->ActsLocNames + i);
+}
+
+INLINE QSP_BOOL qspLoadGameStatus(QSPString *strs, int strsCount, QSPLoadedGameState *res)
 {
     QSPVarData *varData;
     QSPVarKey *varKey;
     QSPLineOfCode *lines;
     QSPVariant key;
-    QSPString *strs, actsLocs[QSP_MAXACTIONS], varName, locName, gameString;
-    QSP_BIGINT msecsCount;
-    int i, j, ind, count, varsCount, valsCount, index, actsCount, oldLocationState;
-    QSP_BOOL isTopLevel, isUCS = (dataSize >= 2 && *((unsigned char *)data + 1) == 0);
+    QSPString curLocName, actsLocNames[QSP_MAXACTIONS], lineStr;
+    QSP_TINYINT codeFlags;
+    int i, j, ind, varsCount, valsCount, index, actsCount;
+    qspMSCount = qspStrToNum(strs[3], 0);
+    qspCurSelAction = qspStrToNum(strs[4], 0);
+    qspCurSelObject = qspStrToNum(strs[5], 0);
+    qspViewPath = qspMoveToNewText(&strs[6]);
+    qspCurInput = qspMoveToNewText(&strs[7]);
+    qspCurDesc = qspStringToBufString(qspMoveToNewText(&strs[8]), 512);
+    qspCurVars = qspStringToBufString(qspMoveToNewText(&strs[9]), 512);
+    curLocName = qspMoveToNewText(&strs[10]);
+    qspCurWindowsDisplayState = (QSP_TINYINT)qspStrToNum(strs[11], 0);
+    qspTimerInterval = qspStrToNum(strs[12], 0);
+    qspPLFilesCount = qspStrToNum(strs[13], 0);
+    ind = 14;
+    for (i = 0; i < qspPLFilesCount; ++i)
+    {
+        qspPLFiles[i].Name = qspMoveToNewText(&strs[ind++]);
+        qspPLFiles[i].Volume = qspStrToNum(strs[ind++], 0);
+    }
+    qspCurIncFilesCount = qspStrToNum(strs[ind++], 0);
+    for (i = 0; i < qspCurIncFilesCount; ++i)
+        qspCurIncFiles[i] = qspMoveToNewText(&strs[ind++]);
+    actsCount = qspStrToNum(strs[ind++], 0);
+    for (i = 0; i < actsCount; ++i)
+    {
+        qspCurActions[i].Desc = qspMoveToNewText(&strs[ind++]);
+        qspCurActions[i].Image = qspMoveToNewText(&strs[ind++]);
+        valsCount = qspCurActions[i].OnPressLinesCount = qspStrToNum(strs[ind++], 0);
+        if (valsCount)
+        {
+            codeFlags = (QSP_TINYINT)qspStrToNum(strs[ind++], 0);
+            lines = (QSPLineOfCode *)malloc(valsCount * sizeof(QSPLineOfCode));
+            if (!lines)
+            {
+                qspSetError(QSP_ERR_MEMORY);
+                qspFreeString(&qspCurActions[i].Desc);
+                qspFreeString(&qspCurActions[i].Image);
+                while (--i >= 0)
+                    qspFreeString(actsLocNames + i);
+                qspFreeString(&curLocName);
+                return QSP_FALSE;
+            }
+            for (j = 0; j < valsCount; ++j)
+            {
+                lineStr = qspMoveToNewText(&strs[ind++]);
+                if (!qspInitLineOfCode(lines + j, lineStr, 0, codeFlags))
+                {
+                    qspFreeString(&lineStr);
+                    qspFreePrepLines(lines, j);
+                    qspFreeString(&qspCurActions[i].Desc);
+                    qspFreeString(&qspCurActions[i].Image);
+                    while (--i >= 0)
+                        qspFreeString(actsLocNames + i);
+                    qspFreeString(&curLocName);
+                    return QSP_FALSE;
+                }
+                lines[j].LineNum = qspStrToNum(strs[ind++], 0);
+            }
+            if (!qspNewCodeBlock(lines, valsCount, codeFlags, &qspCurActions[i].OnPressCode))
+            {
+                qspFreePrepLines(lines, valsCount);
+                qspFreeString(&qspCurActions[i].Desc);
+                qspFreeString(&qspCurActions[i].Image);
+                while (--i >= 0)
+                    qspFreeString(actsLocNames + i);
+                qspFreeString(&curLocName);
+                return QSP_FALSE;
+            }
+        }
+        else
+            qspCurActions[i].OnPressCode = 0;
+        qspCurActions[i].OnPressStartLine = 0;
+        qspCurActions[i].Location = 0;
+        actsLocNames[i] = qspMoveToNewText(&strs[ind++]);
+        qspCurActions[i].ActIndex = qspStrToNum(strs[ind++], 0);
+        qspCurActions[i].TopLineNum = qspStrToNum(strs[ind++], 0);
+        ++qspCurActsCount;
+    }
+    qspCurObjsCount = qspStrToNum(strs[ind++], 0);
+    for (i = 0; i < qspCurObjsCount; ++i)
+    {
+        qspCurObjects[i].Name = qspMoveToNewText(&strs[ind++]);
+        qspCurObjects[i].Image = qspMoveToNewText(&strs[ind++]);
+    }
+    qspCurObjsGroupsCount = qspStrToNum(strs[ind++], 0);
+    for (i = 0; i < qspCurObjsGroupsCount; ++i)
+    {
+        qspCurObjsGroups[i].Name = qspMoveToNewText(&strs[ind++]);
+        qspCurObjsGroups[i].Desc = qspMoveToNewText(&strs[ind++]);
+        qspCurObjsGroups[i].Image = qspMoveToNewText(&strs[ind++]);
+        qspCurObjsGroups[i].UpdatedFields = (QSP_TINYINT)qspStrToNum(strs[ind++], 0);
+        qspCurObjsGroups[i].ObjsCount = qspStrToNum(strs[ind++], 0);
+    }
+    varsCount = qspStrToNum(strs[ind++], 0);
+    for (i = 0; i < varsCount; ++i)
+    {
+        varData = qspAddGlobalVarByName(strs[ind++]);
+        if (!varData)
+        {
+            while (--actsCount >= 0)
+                qspFreeString(actsLocNames + actsCount);
+            qspFreeString(&curLocName);
+            return QSP_FALSE;
+        }
+        qspEmptyVarData(varData); /* make sure the variable is empty */
+        valsCount = qspStrToNum(strs[ind++], 0);
+        if (valsCount)
+        {
+            varData->Values = (QSPVariant *)malloc(valsCount * sizeof(QSPVariant));
+            if (!varData->Values)
+            {
+                qspSetError(QSP_ERR_MEMORY);
+                while (--actsCount >= 0)
+                    qspFreeString(actsLocNames + actsCount);
+                qspFreeString(&curLocName);
+                return QSP_FALSE;
+            }
+            varData->ValsCapacity = valsCount;
+            for (j = 0; j < valsCount; ++j)
+            {
+                if (!qspReadVariant(strs, strsCount, &ind, varData->Values + j))
+                {
+                    while (--actsCount >= 0)
+                        qspFreeString(actsLocNames + actsCount);
+                    qspFreeString(&curLocName);
+                    return QSP_FALSE;
+                }
+                ++varData->ValsCount;
+            }
+        }
+        valsCount = qspStrToNum(strs[ind++], 0);
+        for (j = 0; j < valsCount; ++j)
+        {
+            index = qspStrToNum(strs[ind++], 0);
+            if (!qspReadVariant(strs, strsCount, &ind, &key))
+            {
+                while (--actsCount >= 0)
+                    qspFreeString(actsLocNames + actsCount);
+                qspFreeString(&curLocName);
+                return QSP_FALSE;
+            }
+            if (QSP_ISDEF(key.Type)) /* an undefined key means no key */
+            {
+                varKey = qspAddVarKey(varData, qspGetVariantKeyHash(&key), index);
+                if (!varKey)
+                {
+                    qspFreeVariant(&key);
+                    while (--actsCount >= 0)
+                        qspFreeString(actsLocNames + actsCount);
+                    qspFreeString(&curLocName);
+                    return QSP_FALSE;
+                }
+                varKey->Key = key;
+            }
+        }
+    }
+    res->CurLocName = curLocName;
+    for (i = 0; i < actsCount; ++i)
+        res->ActsLocNames[i] = actsLocNames[i];
+    res->ActsCount = actsCount;
+    return QSP_TRUE;
+}
+
+QSP_BOOL qspOpenGameStatus(void *data, int dataSize)
+{
+    QSP_BIGINT isDebug;
+    QSPLocation *loc;
+    QSPLoadedGameState state;
+    QSPFileStrs fileStrs;
+    int i, oldLocationState;
     if (!qspMainLocsCount)
     {
         qspSetError(QSP_ERR_GAMENOTLOADED);
         return QSP_FALSE;
     }
-    gameString = qspStringFromFileData(data, dataSize, isUCS);
-    count = qspSplitStr(gameString, QSP_STATIC_STR(QSP_STRSDELIM), &strs);
-    qspFreeString(&gameString);
-    if (!qspCheckGameStatus(strs, count, isUCS))
+    if (!qspGetVarNumValue(QSP_STATIC_STR(QSP_VAR_DEBUG), 0, &isDebug))
+        return QSP_FALSE;
+    if (!qspStrsFromFileData(data, dataSize, &fileStrs))
+        return QSP_FALSE;
+    if (!qspCheckGameStatus(fileStrs.RawStrs, fileStrs.Strs, fileStrs.StrsCount, QSP_ISFALSE(isDebug)))
     {
         qspSetError(QSP_ERR_CANTLOADFILE);
-        qspFreeStrs(strs, count);
+        qspFreeFileStrs(&fileStrs);
         return QSP_FALSE;
     }
     ++qspLocationState;
     ++qspFullRefreshCount;
     qspMemClear(QSP_FALSE);
     qspUpdateLocation(&qspCurLoc, 0);
-    msecsCount = qspReadEncodedIntVal(strs[3], isUCS);
-    qspCurSelAction = qspReadEncodedIntVal(strs[4], isUCS);
-    qspCurSelObject = qspReadEncodedIntVal(strs[5], isUCS);
-    qspViewPath = qspDecodeString(strs[6], isUCS);
-    qspCurInput = qspDecodeString(strs[7], isUCS);
-    qspCurDesc = qspStringToBufString(qspDecodeString(strs[8], isUCS), 512);
-    qspCurVars = qspStringToBufString(qspDecodeString(strs[9], isUCS), 512);
-    locName = qspDecodeString(strs[10], isUCS);
-    qspCurWindowsDisplayState = (QSP_TINYINT)qspReadEncodedIntVal(strs[11], isUCS);
-    qspTimerInterval = qspReadEncodedIntVal(strs[12], isUCS);
-    qspPLFilesCount = qspReadEncodedIntVal(strs[13], isUCS);
-    ind = 14;
-    for (i = 0; i < qspPLFilesCount; ++i)
+    if (!qspLoadGameStatus(fileStrs.Strs, fileStrs.StrsCount, &state))
     {
-        qspPLFiles[i].Name = qspDecodeString(strs[ind++], isUCS);
-        qspPLFiles[i].Volume = qspReadEncodedIntVal(strs[ind++], isUCS);
+        qspFreeFileStrs(&fileStrs);
+        qspMemClear(QSP_FALSE);
+        return QSP_FALSE;
     }
-    qspCurIncFilesCount = qspReadEncodedIntVal(strs[ind++], isUCS);
-    for (i = 0; i < qspCurIncFilesCount; ++i)
-        qspCurIncFiles[i] = qspDecodeString(strs[ind++], isUCS);
-    actsCount = qspCurActsCount = qspReadEncodedIntVal(strs[ind++], isUCS);
-    for (i = 0; i < actsCount; ++i)
-    {
-        qspCurActions[i].Desc = qspDecodeString(strs[ind++], isUCS);
-        qspCurActions[i].Image = qspDecodeString(strs[ind++], isUCS);
-        valsCount = qspCurActions[i].OnPressLinesCount = qspReadEncodedIntVal(strs[ind++], isUCS);
-        if (valsCount)
-        {
-            lines = (QSPLineOfCode *)malloc(valsCount * sizeof(QSPLineOfCode));
-            for (j = 0; j < valsCount; ++j)
-            {
-                qspInitLineOfCode(lines + j, qspDecodeString(strs[ind++], isUCS), 0);
-                lines[j].LineNum = qspReadEncodedIntVal(strs[ind++], isUCS);
-            }
-            isTopLevel = (qspReadEncodedIntVal(strs[ind++], isUCS) != 0);
-            qspCurActions[i].OnPressCode = qspNewCodeBlock(lines, valsCount, isTopLevel);
-        }
-        else
-            qspCurActions[i].OnPressCode = 0;
-        qspCurActions[i].OnPressStartLine = 0;
-        qspCurActions[i].Location = 0;
-        actsLocs[i] = qspDecodeString(strs[ind++], isUCS);
-        qspCurActions[i].ActIndex = qspReadEncodedIntVal(strs[ind++], isUCS);
-        qspCurActions[i].TopLineNum = qspReadEncodedIntVal(strs[ind++], isUCS);
-    }
-    qspCurObjsCount = qspReadEncodedIntVal(strs[ind++], isUCS);
-    for (i = 0; i < qspCurObjsCount; ++i)
-    {
-        qspCurObjects[i].Name = qspDecodeString(strs[ind++], isUCS);
-        qspCurObjects[i].Image = qspDecodeString(strs[ind++], isUCS);
-    }
-    qspCurObjsGroupsCount = qspReadEncodedIntVal(strs[ind++], isUCS);
-    for (i = 0; i < qspCurObjsGroupsCount; ++i)
-    {
-        qspCurObjsGroups[i].Name = qspDecodeString(strs[ind++], isUCS);
-        qspCurObjsGroups[i].Desc = qspDecodeString(strs[ind++], isUCS);
-        qspCurObjsGroups[i].Image = qspDecodeString(strs[ind++], isUCS);
-        qspCurObjsGroups[i].UpdatedFields = (QSP_TINYINT)qspReadEncodedIntVal(strs[ind++], isUCS);
-        qspCurObjsGroups[i].ObjsCount = qspReadEncodedIntVal(strs[ind++], isUCS);
-    }
-    varsCount = qspReadEncodedIntVal(strs[ind++], isUCS);
-    for (i = 0; i < varsCount; ++i)
-    {
-        varName = qspDecodeString(strs[ind++], isUCS);
-        varData = qspAddGlobalVarByName(varName);
-        qspFreeString(&varName);
-        qspEmptyVarData(varData); /* make sure the variable is empty */
-        valsCount = qspReadEncodedIntVal(strs[ind++], isUCS);
-        if (valsCount)
-        {
-            varData->ValsCapacity = varData->ValsCount = valsCount;
-            varData->Values = (QSPVariant *)malloc(valsCount * sizeof(QSPVariant));
-            for (j = 0; j < valsCount; ++j)
-                qspReadEncodedVariant(strs, count, &ind, isUCS, varData->Values + j);
-        }
-        valsCount = qspReadEncodedIntVal(strs[ind++], isUCS);
-        for (j = 0; j < valsCount; ++j)
-        {
-            index = qspReadEncodedIntVal(strs[ind++], isUCS);
-            qspReadEncodedVariant(strs, count, &ind, isUCS, &key);
-            if (QSP_ISDEF(key.Type)) /* an undefined key means no key */
-            {
-                varKey = qspAddVarKey(varData, qspGetVariantKeyHash(&key), index);
-                varKey->Key = key;
-            }
-        }
-    }
-    qspFreeStrs(strs, count);
+    qspFreeFileStrs(&fileStrs);
     qspCurWindowsChangedState = QSP_WIN_ALL;
     oldLocationState = qspLocationState;
     /* Restore included files first, the current location & the actions can belong to them */
     qspRestoreCurrentIncFiles();
     if (qspLocationState != oldLocationState)
     {
-        for (i = 0; i < actsCount; ++i)
-            qspFreeString(actsLocs + i);
-        qspFreeString(&locName);
+        qspFreeLoadedGameState(&state);
         return QSP_FALSE;
     }
-    qspUpdateLocation(&qspCurLoc, qspGetLocByName(locName));
-    qspFreeString(&locName);
-    for (i = 0; i < actsCount; ++i)
+    if (!qspGetLocByName(state.CurLocName, &loc))
+    {
+        qspFreeLoadedGameState(&state);
+        return QSP_FALSE;
+    }
+    qspUpdateLocation(&qspCurLoc, loc);
+    for (i = 0; i < state.ActsCount; ++i)
     {
         if (i < qspCurActsCount)
-            qspUpdateLocation(&qspCurActions[i].Location, qspGetLocByName(actsLocs[i]));
-        qspFreeString(actsLocs + i);
+        {
+            if (!qspGetLocByName(state.ActsLocNames[i], &loc))
+            {
+                qspFreeLoadedGameState(&state);
+                return QSP_FALSE;
+            }
+            qspUpdateLocation(&qspCurActions[i].Location, loc);
+        }
     }
+    qspFreeLoadedGameState(&state);
     /* Execute callbacks to update the current state */
-    qspResetTime(msecsCount);
+    qspResetTime(qspMSCount);
     if (qspLocationState != oldLocationState) return QSP_FALSE;
     qspCallSetTimer(qspTimerInterval);
     if (qspLocationState != oldLocationState) return QSP_FALSE;

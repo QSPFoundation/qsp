@@ -50,6 +50,17 @@
     #define QSP_STATIC_LEN(x) (sizeof(x) / sizeof(QSP_CHAR) - 1)
     #define QSP_STATIC_STR(x) (qspStringFromLen(x, QSP_STATIC_LEN(x)))
 
+    #define QSP_MAX_SIZE ((size_t)-1)
+    #define QSP_MAX_ITEMS(type) (QSP_MAX_SIZE / sizeof(type) < INT_MAX ? QSP_MAX_SIZE / sizeof(type) : INT_MAX)
+
+    #define QSP_SLOTSCOUNT(capacity) ((capacity) * 2) /* hash tables are half full at most */
+    #define QSP_SLOTSMASK(capacity) (QSP_SLOTSCOUNT(capacity) - 1) /* the capacity has to be a power of 2 */
+    #define QSP_MAX_CAPACITY(itemType, slotType) (QSP_MAX_ITEMS(itemType) < QSP_MAX_ITEMS(slotType) / 2 ? \
+        QSP_MAX_ITEMS(itemType) : QSP_MAX_ITEMS(slotType) / 2)
+
+    #define QSP_INC_POSITIVE(x) (++(x))
+    #define QSP_DEC_POSITIVE(x) ((x) -= ((x) > 0))
+
     #define QSP_DEFINE_SPECIAL_CHAR(name, ch) enum { name##_CHAR = ch }; /* use enum to make it compile-time constant */
 
     #define QSP_VER QSP_FMT(QSP_VER_STR)
@@ -87,7 +98,8 @@
     #define QSP_DIGITS       QSP_FMT("0123456789")
     #define QSP_QUOTS        QSP_FMT("'\"")
     #define QSP_DEFQUOT      QSP_FMT("'")
-    #define QSP_SPACES       QSP_FMT(" \t\r\n")
+    #define QSP_SPACES       QSP_FMT(" \t")
+    #define QSP_NEWLINES     QSP_FMT("\r\n")
 
     #define QSP_STATDELIM    QSP_FMT("&")
     QSP_DEFINE_SPECIAL_CHAR(QSP_STATDELIM,   QSP_FMT('&'))

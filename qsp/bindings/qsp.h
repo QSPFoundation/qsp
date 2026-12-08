@@ -11,6 +11,7 @@
     enum
     {
         QSP_ERR_INTERNAL = 10,
+        QSP_ERR_MEMORY,
         QSP_ERR_DIVBYZERO,
         QSP_ERR_TYPEMISMATCH,
         QSP_ERR_CALLDEPTH,
@@ -105,18 +106,13 @@
         #define QSP_MAX_BIGINT (((unsigned long long)-1) >> 1)
         #define QSP_MIN_BIGINT (-(QSP_BIGINT)QSP_MAX_BIGINT - 1)
         #define QSP_MAX_BIGINT_LEN 20 /* don't forget about sign */
-        #define QSP_TOINT(x) qspToInt(x)
     #else
         typedef int QSP_BIGINT;
         typedef unsigned int QSP_UBIGINT;
         #define QSP_MAX_BIGINT (((unsigned int)-1) >> 1)
         #define QSP_MIN_BIGINT (-(QSP_BIGINT)QSP_MAX_BIGINT - 1)
         #define QSP_MAX_BIGINT_LEN 12 /* don't forget about sign */
-        #define QSP_TOINT(x) (x)
     #endif
-
-    #define QSP_INC_POSITIVE(x) (++(x))
-    #define QSP_DEC_POSITIVE(x) ((x) -= ((x) > 0))
 
     static const QSP_TINYINT qspBaseTypeTable[QSP_TYPE_DEFINED_TYPES] =
     {

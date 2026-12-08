@@ -17,25 +17,24 @@ QSPCachedCodeBlocksBucket qspCachedCodeBlocks[QSP_CACHEDCODEBUCKETS];
 
 INLINE int qspStatStringCompare(const void *name, const void *compareTo);
 INLINE QSP_TINYINT qspGetStatCode(QSPString s, QSP_CHAR **pos);
-INLINE void qspInitLiteralArg(QSPCachedArg *arg, QSPVariant value, QSP_TINYINT type);
-INLINE void qspInitArg(QSPCachedArg *arg, QSPString s, QSP_TINYINT type);
-INLINE void qspInitStatData(QSPCachedStat *stat, QSPString s, QSPString lineStr);
-INLINE QSPCachedAssignment *qspNewAssignment(QSP_TINYINT statCode, QSPString s, QSP_TINYINT *errorCode);
-INLINE QSPCachedLoop *qspNewLoop(QSPString s, QSPString lineStr, QSP_TINYINT *errorCode);
-INLINE QSPCachedArg *qspNewUserCallArgs(QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode);
-INLINE QSPCachedAct *qspNewAct(QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode);
-INLINE QSPCachedArg *qspNewSingleArg(QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode);
-INLINE QSPCachedArg *qspNewRegularArgs(QSP_TINYINT statCode, QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode);
-INLINE int qspInitAssignmentTargets(QSPCachedTarget *targets, QSPString names, QSP_TINYINT *errorCode);
-INLINE void qspInitAssignmentTarget(QSPCachedTarget *target, QSPString s, QSP_TINYINT *errorCode);
-INLINE QSP_TINYINT qspAppendRegularArgs(QSPCachedArg *foundArgs, QSP_TINYINT argsCount, QSP_TINYINT statCode, QSPString s, QSP_TINYINT *errorCode);
-INLINE QSPCachedArg *qspCopyToNewArgs(QSPCachedArg *foundArgs, QSP_TINYINT argsCount);
+INLINE QSP_BOOL qspInitLiteralArg(QSPCachedArg *arg, QSPVariant value, QSP_TINYINT type);
+INLINE QSP_BOOL qspInitArg(QSPCachedArg *arg, QSPString s, QSP_TINYINT type);
+INLINE QSP_BOOL qspInitStatData(QSPCachedStat *stat, QSPString s, QSPString lineStr);
+INLINE QSP_BOOL qspNewAssignment(QSP_TINYINT statCode, QSPString s, QSP_TINYINT *errorCode, QSPCachedAssignment **res);
+INLINE QSP_BOOL qspNewLoop(QSPString s, QSP_TINYINT *errorCode, QSPCachedLoop **res);
+INLINE QSP_BOOL qspNewUserCallArgs(QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode, QSPCachedArg **res);
+INLINE QSP_BOOL qspNewAct(QSPString s, QSP_TINYINT *errorCode, QSPCachedAct **res);
+INLINE QSP_BOOL qspNewSingleArg(QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode, QSPCachedArg **res);
+INLINE QSP_BOOL qspNewRegularArgs(QSP_TINYINT statCode, QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode, QSPCachedArg **res);
+INLINE QSP_BOOL qspInitAssignmentTargets(QSPCachedTarget *targets, QSPString names, QSP_TINYINT *errorCode, int *res);
+INLINE QSP_BOOL qspInitAssignmentTarget(QSPCachedTarget *target, QSPString s, QSP_TINYINT *errorCode);
+INLINE QSP_BOOL qspAppendRegularArgs(QSPCachedArg *foundArgs, QSP_TINYINT argsCount, QSP_TINYINT statCode, QSPString s, QSP_TINYINT *errorCode, QSP_TINYINT *res);
+INLINE QSP_BOOL qspCopyToNewArgs(QSPCachedArg *foundArgs, QSP_TINYINT argsCount, QSPCachedArg **res);
 INLINE void qspFreeArg(QSPCachedArg *arg);
 INLINE void qspFreeArgs(QSPCachedArg *args, int count);
-INLINE void qspFreeLineOfCode(QSPLineOfCode *line);
+INLINE void qspFreeCachedStats(QSPCachedStat *stats, int count);
 INLINE QSP_CHAR *qspSkipQuotedString(QSPString s);
-INLINE QSP_BOOL qspAppendLineToResult(QSPString str, int lineNum, QSPBufString *strBuf, QSPLineOfCode *line);
-INLINE void qspAppendLastLineToResult(QSPString str, int lineNum, QSPBufString *strBuf, QSPLineOfCode *line);
+INLINE QSP_BOOL qspIsContinuedLine(QSPString str);
 
 INLINE int qspStatStringCompare(const void *name, const void *compareTo)
 {
@@ -73,26 +72,46 @@ INLINE QSP_TINYINT qspGetStatCode(QSPString s, QSP_CHAR **pos)
     return QSP_STAT_UNKNOWN;
 }
 
-INLINE void qspInitLiteralArg(QSPCachedArg *arg, QSPVariant value, QSP_TINYINT type)
+INLINE QSP_BOOL qspInitLiteralArg(QSPCachedArg *arg, QSPVariant value, QSP_TINYINT type)
 {
-    QSPVariant ref;
-    if (qspGetLiteralAsRef(&value, type, &ref))
-        arg->Data.Value = ref;
-    else
-        arg->Data.Value = value;
+    switch (type)
+    {
+    case QSP_TYPE_VARREF:
+        {
+            int nameIndex;
+            QSP_TINYINT varType;
+            if (!qspGetVarNameIndexByArg(&value, QSP_TRUE, &varType, &nameIndex))
+                return QSP_FALSE;
+            if (nameIndex <= 0) break; /* raise error at runtime */
+            value = qspVarRefVariant(nameIndex, varType);
+            break;
+        }
+    case QSP_TYPE_LOCREF:
+        {
+            int nameIndex;
+            if (!qspGetLocNameIndexByArg(&value, QSP_TRUE, &nameIndex))
+                return QSP_FALSE;
+            value = qspLocRefVariant(nameIndex);
+            break;
+        }
+    }
+    arg->Data.Value = value;
     arg->Type = QSP_ARG_LITERAL;
+    return QSP_TRUE;
 }
 
-INLINE void qspInitArg(QSPCachedArg *arg, QSPString s, QSP_TINYINT type)
+INLINE QSP_BOOL qspInitArg(QSPCachedArg *arg, QSPString s, QSP_TINYINT type)
 {
     s = qspDelSpc(s);
-    arg->Data.Text = s;
-    arg->Type = QSP_ARG_EXPRESSION;
     if (qspIsEmpty(s))
+    {
+        arg->Data.Text = s;
         arg->Type = QSP_ARG_EMPTY;
-    else if (qspIsStrNumber(s)) /* signed literals don't need compiling */
-        qspInitLiteralArg(arg, qspNumVariant(qspStrToNum(s, 0)), type);
-    else if (qspStrLen(s) >= 2) /* literals keep the text between the delimiters */
+        return QSP_TRUE;
+    }
+    if (qspIsStrNumber(s)) /* signed literals don't need compiling */
+        return qspInitLiteralArg(arg, qspNumVariant(qspStrToNum(s, 0)), type);
+    if (qspStrLen(s) >= 2) /* literals keep the text between the delimiters */
     {
         QSP_CHAR first = *s.Str, *lastPos = s.End - 1;
         QSPString text = qspStringFromPair(s.Str + 1, lastPos);
@@ -100,52 +119,67 @@ INLINE void qspInitArg(QSPCachedArg *arg, QSPString s, QSP_TINYINT type)
         {
             /* Simple strings only: without doubled quotes & subexpressions */
             if (*lastPos == first && !qspStrChar(text, first) && !qspStrStr(text, QSP_STATIC_STR(QSP_LSUBEX)))
-                qspInitLiteralArg(arg, qspStrVariant(text, QSP_TYPE_STR), type);
+                return qspInitLiteralArg(arg, qspStrVariant(text, QSP_TYPE_STR), type);
         }
-        else if (first == QSP_LCODE_CHAR && qspDelimPos(s, QSP_RCODE_CHAR) == lastPos)
-            qspInitLiteralArg(arg, qspStrVariant(text, QSP_TYPE_CODE), type);
+        else if (first == QSP_LCODE_CHAR)
+        {
+            if (qspDelimPos(s, QSP_RCODE_CHAR) == lastPos)
+                return qspInitLiteralArg(arg, qspStrVariant(text, QSP_TYPE_CODE), type);
+        }
     }
+    arg->Data.Text = s;
+    arg->Type = QSP_ARG_EXPRESSION;
+    return QSP_TRUE;
 }
 
-INLINE void qspInitStatData(QSPCachedStat *stat, QSPString s, QSPString lineStr)
+INLINE QSP_BOOL qspInitStatData(QSPCachedStat *stat, QSPString s, QSPString lineStr)
 {
+    memset(&stat->Data, 0, sizeof(stat->Data));
     stat->ErrorCode = 0;
     stat->ArgsCount = 0;
+    if (qspStats[stat->Stat].Flags & QSP_STATPROP_COLONREQUIRED)
+    {
+        if (!qspIsCharAtPos(lineStr, s.End, QSP_COLONDELIM_CHAR))
+        {
+            stat->ErrorCode = QSP_ERR_COLONNOTFOUND;
+            return QSP_TRUE;
+        }
+    }
     switch (stat->Stat)
     {
+    case QSP_STAT_MULTILINEACT:
+    case QSP_STAT_MULTILINELOOP:
+    case QSP_STAT_MULTILINEIF:
+    case QSP_STAT_MULTILINEELSEIF:
+    case QSP_STAT_MULTILINEELSE: /* multiline statements appear after the line is parsed */
+        qspSetError(QSP_ERR_INTERNAL);
+        return QSP_FALSE;
     case QSP_STAT_UNKNOWN:
     case QSP_STAT_LABEL:
     case QSP_STAT_ELSE:
     case QSP_STAT_END:
     case QSP_STAT_COMMENT:
-        stat->Data.Args = 0;
-        break;
+        return QSP_TRUE;
     case QSP_STAT_SET:
     case QSP_STAT_LOCAL:
     case QSP_STAT_ALIAS:
-        stat->Data.Assignment = qspNewAssignment(stat->Stat, s, &stat->ErrorCode);
-        break;
+        return qspNewAssignment(stat->Stat, s, &stat->ErrorCode, &stat->Data.Assignment);
     case QSP_STAT_LOOP:
-        stat->Data.Loop = qspNewLoop(s, lineStr, &stat->ErrorCode);
-        break;
+        return qspNewLoop(s, &stat->ErrorCode, &stat->Data.Loop);
     case QSP_STAT_USERCALL:
-        stat->Data.Args = qspNewUserCallArgs(s, &stat->ArgsCount, &stat->ErrorCode);
-        break;
+        return qspNewUserCallArgs(s, &stat->ArgsCount, &stat->ErrorCode, &stat->Data.Args);
     case QSP_STAT_ACT:
-        stat->Data.Act = qspNewAct(s, &stat->ArgsCount, &stat->ErrorCode);
-        break;
+        return qspNewAct(s, &stat->ErrorCode, &stat->Data.Act);
     case QSP_STAT_IMPLICITSTATEMENT:
     case QSP_STAT_IF:
     case QSP_STAT_ELSEIF:
-        stat->Data.Args = qspNewSingleArg(s, &stat->ArgsCount, &stat->ErrorCode);
-        break;
+        return qspNewSingleArg(s, &stat->ArgsCount, &stat->ErrorCode, &stat->Data.Args);
     default:
-        stat->Data.Args = qspNewRegularArgs(stat->Stat, s, &stat->ArgsCount, &stat->ErrorCode);
-        break;
+        return qspNewRegularArgs(stat->Stat, s, &stat->ArgsCount, &stat->ErrorCode, &stat->Data.Args);
     }
 }
 
-INLINE QSPCachedAssignment *qspNewAssignment(QSP_TINYINT statCode, QSPString s, QSP_TINYINT *errorCode)
+INLINE QSP_BOOL qspNewAssignment(QSP_TINYINT statCode, QSPString s, QSP_TINYINT *errorCode, QSPCachedAssignment **res)
 {
     int targetsCount;
     QSPCachedTarget targets[QSP_MAXSTATARGS];
@@ -156,7 +190,7 @@ INLINE QSPCachedAssignment *qspNewAssignment(QSP_TINYINT statCode, QSPString s, 
     {
         /* A compound operation like += starts before the equal sign */
         QSP_CHAR *opPos = equalPos;
-        if (qspIsInClassAtPos(s, opPos - 1, QSP_CHAR_SIMPLEOP))
+        if (opPos > s.Str && qspIsInList(*(opPos - 1), QSP_ADD QSP_SUB QSP_DIV QSP_MUL))
             --opPos;
         names.End = opPos;
         operation = *opPos;
@@ -164,21 +198,22 @@ INLINE QSPCachedAssignment *qspNewAssignment(QSP_TINYINT statCode, QSPString s, 
         if (statCode != QSP_STAT_SET && operation != QSP_EQUAL_CHAR)
         {
             *errorCode = QSP_ERR_SYNTAX; /* LOCAL & ALIAS don't support compound operations */
-            return 0;
+            return QSP_TRUE;
         }
         if (!qspIsAnyString(value))
         {
             *errorCode = QSP_ERR_SYNTAX; /* missing value */
-            return 0;
+            return QSP_TRUE;
         }
     }
     else if (statCode != QSP_STAT_LOCAL)
     {
         *errorCode = QSP_ERR_SYNTAX; /* SET & ALIAS require a value */
-        return 0;
+        return QSP_TRUE;
     }
-    targetsCount = qspInitAssignmentTargets(targets, names, errorCode);
-    if (*errorCode) return 0;
+    if (!qspInitAssignmentTargets(targets, names, errorCode, &targetsCount))
+        return QSP_FALSE;
+    if (*errorCode) return QSP_TRUE;
     if (statCode == QSP_STAT_ALIAS)
     {
         int i;
@@ -187,37 +222,51 @@ INLINE QSPCachedAssignment *qspNewAssignment(QSP_TINYINT statCode, QSPString s, 
             if (targets[i].Index.Type != QSP_ARG_NONE || targets[i].Path.Str)
             {
                 *errorCode = QSP_ERR_SYNTAX; /* ALIAS doesn't support indices or fields */
-                return 0;
+                return QSP_TRUE;
             }
         }
     }
     assignment = (QSPCachedAssignment *)malloc(sizeof(QSPCachedAssignment));
+    if (!assignment)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
     assignment->Targets = (QSPCachedTarget *)malloc(targetsCount * sizeof(QSPCachedTarget));
+    if (!assignment->Targets)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        free(assignment);
+        return QSP_FALSE;
+    }
     memcpy(assignment->Targets, targets, targetsCount * sizeof(QSPCachedTarget));
     assignment->TargetsCount = targetsCount;
     assignment->Operation = operation;
     if (equalPos)
-        qspInitArg(&assignment->Value, value, QSP_TYPE_UNDEF);
+    {
+        if (!qspInitArg(&assignment->Value, value, QSP_TYPE_UNDEF))
+        {
+            free(assignment->Targets);
+            free(assignment);
+            return QSP_FALSE;
+        }
+    }
     else
         assignment->Value.Type = QSP_ARG_NONE; /* no value */
-    return assignment;
+    *res = assignment;
+    return QSP_TRUE;
 }
 
-INLINE QSPCachedLoop *qspNewLoop(QSPString s, QSPString lineStr, QSP_TINYINT *errorCode)
+INLINE QSP_BOOL qspNewLoop(QSPString s, QSP_TINYINT *errorCode, QSPCachedLoop **res)
 {
     QSPCachedLoop *loop;
     QSPString condition, iterator;
     QSP_CHAR *whilePos, *stepPos;
-    if (!qspIsCharAtPos(lineStr, s.End, QSP_COLONDELIM_CHAR))
-    {
-        *errorCode = QSP_ERR_COLONNOTFOUND;
-        return 0;
-    }
     whilePos = qspKeywordPos(s, QSP_STATIC_STR(QSP_KEYWORD_WHILE), QSP_TRUE);
     if (!whilePos)
     {
         *errorCode = QSP_ERR_LOOPWHILENOTFOUND;
-        return 0;
+        return QSP_TRUE;
     }
     condition = qspStringFromPair(whilePos + QSP_STATIC_LEN(QSP_KEYWORD_WHILE), s.End);
     iterator = qspNullString;
@@ -229,78 +278,126 @@ INLINE QSPCachedLoop *qspNewLoop(QSPString s, QSPString lineStr, QSP_TINYINT *er
         if (!qspIsAnyString(iterator))
         {
             *errorCode = QSP_ERR_CODENOTFOUND; /* STEP without code */
-            return 0;
+            return QSP_TRUE;
         }
     }
     if (!qspIsAnyString(condition))
     {
         *errorCode = QSP_ERR_SYNTAX; /* WHILE without condition */
-        return 0;
+        return QSP_TRUE;
     }
     loop = (QSPCachedLoop *)malloc(sizeof(QSPCachedLoop));
-    qspInitLineOfCode(&loop->Initializer, qspStringFromPair(s.Str, whilePos), 0);
-    qspInitLineOfCode(&loop->Iterator, iterator, 0);
-    qspInitArg(&loop->Condition, condition, QSP_TYPE_UNDEF);
-    return loop;
+    if (!loop)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
+    if (!qspInitLineOfCode(&loop->Initializer, qspStringFromPair(s.Str, whilePos), 0, QSP_CODE_SINGLELINE))
+    {
+        free(loop);
+        return QSP_FALSE;
+    }
+    if (!qspInitLineOfCode(&loop->Iterator, iterator, 0, QSP_CODE_SINGLELINE))
+    {
+        qspFreeCachedStats(loop->Initializer.Stats, loop->Initializer.StatsCount);
+        free(loop);
+        return QSP_FALSE;
+    }
+    if (!qspInitArg(&loop->Condition, condition, QSP_TYPE_UNDEF))
+    {
+        qspFreeCachedStats(loop->Initializer.Stats, loop->Initializer.StatsCount);
+        qspFreeCachedStats(loop->Iterator.Stats, loop->Iterator.StatsCount);
+        free(loop);
+        return QSP_FALSE;
+    }
+    *res = loop;
+    return QSP_TRUE;
 }
 
-INLINE QSPCachedArg *qspNewUserCallArgs(QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode)
+INLINE QSP_BOOL qspNewUserCallArgs(QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode, QSPCachedArg **res)
 {
     QSP_TINYINT count;
     QSPString name;
+    int nameIndex;
     QSPCachedArg foundArgs[QSP_MAXSTATARGS];
     qspSkipSpaces(&s);
     name = qspParseToDelim(&s, QSP_CHAR_DELIM);
     if (qspIsEmpty(name))
     {
         *errorCode = QSP_ERR_SYNTAX;
-        return 0;
+        return QSP_TRUE;
     }
-    foundArgs[0].Data.Value = qspLocRefVariant(qspGetLocNameIndex(name, QSP_TRUE)); /* the name goes first */
+    if (!qspGetLocNameIndex(name, QSP_TRUE, &nameIndex)) return QSP_FALSE;
+    foundArgs[0].Data.Value = qspLocRefVariant(nameIndex); /* the name goes first */
     foundArgs[0].Type = QSP_ARG_LITERAL;
-    count = qspAppendRegularArgs(foundArgs, 1, QSP_STAT_USERCALL, s, errorCode);
-    if (*errorCode) return 0;
+    if (!qspAppendRegularArgs(foundArgs, 1, QSP_STAT_USERCALL, s, errorCode, &count))
+        return QSP_FALSE;
+    if (*errorCode) return QSP_TRUE;
+    if (!qspCopyToNewArgs(foundArgs, count, res))
+        return QSP_FALSE;
     *argsCount = count;
-    return qspCopyToNewArgs(foundArgs, count);
+    return QSP_TRUE;
 }
 
-INLINE QSPCachedAct *qspNewAct(QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode)
+INLINE QSP_BOOL qspNewAct(QSPString s, QSP_TINYINT *errorCode, QSPCachedAct **res)
 {
+    QSP_TINYINT count;
     QSPCachedAct *act;
     QSPCachedArg foundArgs[2];
-    QSP_TINYINT count = qspAppendRegularArgs(foundArgs, 0, QSP_STAT_ACT, s, errorCode);
-    if (*errorCode) return 0;
+    if (!qspAppendRegularArgs(foundArgs, 0, QSP_STAT_ACT, s, errorCode, &count))
+        return QSP_FALSE;
+    if (*errorCode) return QSP_TRUE;
     act = (QSPCachedAct *)malloc(sizeof(QSPCachedAct));
+    if (!act)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
     memcpy(act->Args, foundArgs, count * sizeof(QSPCachedArg));
+    act->ArgsCount = count;
     act->OnPressCode = 0;
-    *argsCount = count;
-    return act;
+    *res = act;
+    return QSP_TRUE;
 }
 
-INLINE QSPCachedArg *qspNewSingleArg(QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode)
+INLINE QSP_BOOL qspNewSingleArg(QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode, QSPCachedArg **res)
 {
     QSPCachedArg *args;
     if (!qspIsAnyString(s))
     {
         *errorCode = QSP_ERR_SYNTAX; /* missing value */
-        return 0;
+        return QSP_TRUE;
     }
     args = (QSPCachedArg *)malloc(sizeof(QSPCachedArg));
-    qspInitArg(args, s, QSP_TYPE_UNDEF); /* the whole text is the argument */
+    if (!args)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
+    if (!qspInitArg(args, s, QSP_TYPE_UNDEF)) /* the whole text is the argument */
+    {
+        free(args);
+        return QSP_FALSE;
+    }
     *argsCount = 1;
-    return args;
+    *res = args;
+    return QSP_TRUE;
 }
 
-INLINE QSPCachedArg *qspNewRegularArgs(QSP_TINYINT statCode, QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode)
+INLINE QSP_BOOL qspNewRegularArgs(QSP_TINYINT statCode, QSPString s, QSP_TINYINT *argsCount, QSP_TINYINT *errorCode, QSPCachedArg **res)
 {
+    QSP_TINYINT count;
     QSPCachedArg foundArgs[QSP_MAXSTATARGS];
-    QSP_TINYINT count = qspAppendRegularArgs(foundArgs, 0, statCode, s, errorCode);
-    if (*errorCode) return 0;
+    if (!qspAppendRegularArgs(foundArgs, 0, statCode, s, errorCode, &count))
+        return QSP_FALSE;
+    if (*errorCode) return QSP_TRUE;
+    if (!qspCopyToNewArgs(foundArgs, count, res))
+        return QSP_FALSE;
     *argsCount = count;
-    return qspCopyToNewArgs(foundArgs, count);
+    return QSP_TRUE;
 }
 
-INLINE int qspInitAssignmentTargets(QSPCachedTarget *targets, QSPString names, QSP_TINYINT *errorCode)
+INLINE QSP_BOOL qspInitAssignmentTargets(QSPCachedTarget *targets, QSPString names, QSP_TINYINT *errorCode, int *res)
 {
     QSP_CHAR *comma;
     QSPString items[QSP_MAXSTATARGS];
@@ -311,12 +408,12 @@ INLINE int qspInitAssignmentTargets(QSPCachedTarget *targets, QSPString names, Q
         if (!qspIsAnyString(names))
         {
             *errorCode = QSP_ERR_SYNTAX;
-            return 0;
+            return QSP_TRUE;
         }
         if (itemsCount == QSP_MAXSTATARGS)
         {
             *errorCode = QSP_ERR_ARGSCOUNT;
-            return 0;
+            return QSP_TRUE;
         }
         comma = qspDelimPos(names, QSP_COMMA_CHAR);
         if (!comma) break;
@@ -328,13 +425,15 @@ INLINE int qspInitAssignmentTargets(QSPCachedTarget *targets, QSPString names, Q
     ++itemsCount;
     for (i = 0; i < itemsCount; ++i)
     {
-        qspInitAssignmentTarget(targets + i, items[i], errorCode);
-        if (*errorCode) return 0;
+        if (!qspInitAssignmentTarget(targets + i, items[i], errorCode))
+            return QSP_FALSE;
+        if (*errorCode) return QSP_TRUE;
     }
-    return itemsCount;
+    *res = itemsCount;
+    return QSP_TRUE;
 }
 
-INLINE void qspInitAssignmentTarget(QSPCachedTarget *target, QSPString s, QSP_TINYINT *errorCode)
+INLINE QSP_BOOL qspInitAssignmentTarget(QSPCachedTarget *target, QSPString s, QSP_TINYINT *errorCode)
 {
     QSPString name;
     s = qspDelSpc(s);
@@ -345,11 +444,12 @@ INLINE void qspInitAssignmentTarget(QSPCachedTarget *target, QSPString s, QSP_TI
     target->DynamicFields = 0;
     target->DynamicCount = 0;
     name = qspParseToDelim(&s, QSP_CHAR_DELIM | QSP_CHAR_FIELDREF);
-    target->NameIndex = qspGetVarNameIndex(name, &target->VarType); /* validates the name */
-    if (target->NameIndex < 0)
+    if (!qspGetExactVarNameIndex(name, QSP_TRUE, &target->VarType, &target->NameIndex)) /* validates the name */
+        return QSP_FALSE;
+    if (target->NameIndex <= 0)
     {
         *errorCode = QSP_ERR_INCORRECTVARNAME;
-        return;
+        return QSP_TRUE;
     }
     qspSkipSpaces(&s);
     if (qspIsCharAtPos(s, s.Str, QSP_LSBRACK_CHAR))
@@ -358,9 +458,10 @@ INLINE void qspInitAssignmentTarget(QSPCachedTarget *target, QSPString s, QSP_TI
         if (!indexEnd)
         {
             *errorCode = QSP_ERR_BRACKETNOTFOUND;
-            return;
+            return QSP_TRUE;
         }
-        qspInitArg(&target->Index, qspStringFromPair(s.Str + QSP_STATIC_LEN(QSP_LSBRACK), indexEnd), QSP_TYPE_UNDEF);
+        if (!qspInitArg(&target->Index, qspStringFromPair(s.Str + QSP_STATIC_LEN(QSP_LSBRACK), indexEnd), QSP_TYPE_UNDEF))
+            return QSP_FALSE;
         s.Str = indexEnd + QSP_STATIC_LEN(QSP_RSBRACK);
         qspSkipSpaces(&s);
     }
@@ -369,15 +470,16 @@ INLINE void qspInitAssignmentTarget(QSPCachedTarget *target, QSPString s, QSP_TI
         if (qspIsEmpty(s))
         {
             *errorCode = QSP_ERR_INCORRECTFIELDNAME;
-            return;
+            return QSP_TRUE;
         }
         target->Path = s; /* parsed on the first evaluation */
     }
     else if (!qspIsEmpty(s))
         *errorCode = QSP_ERR_INCORRECTVARNAME;
+    return QSP_TRUE;
 }
 
-INLINE QSP_TINYINT qspAppendRegularArgs(QSPCachedArg *foundArgs, QSP_TINYINT argsCount, QSP_TINYINT statCode, QSPString s, QSP_TINYINT *errorCode)
+INLINE QSP_BOOL qspAppendRegularArgs(QSPCachedArg *foundArgs, QSP_TINYINT argsCount, QSP_TINYINT statCode, QSPString s, QSP_TINYINT *errorCode, QSP_TINYINT *res)
 {
     if (qspSkipSpaces(&s))
     {
@@ -387,7 +489,7 @@ INLINE QSP_TINYINT qspAppendRegularArgs(QSPCachedArg *foundArgs, QSP_TINYINT arg
             if (!bracket)
             {
                 *errorCode = QSP_ERR_BRACKETNOTFOUND;
-                return argsCount;
+                return QSP_TRUE;
             }
             if (!qspIsAnyString(qspStringFromPair(bracket + QSP_STATIC_LEN(QSP_RRBRACK), s.End)))
             {
@@ -419,12 +521,14 @@ INLINE QSP_TINYINT qspAppendRegularArgs(QSPCachedArg *foundArgs, QSP_TINYINT arg
                         *errorCode = QSP_ERR_SYNTAX; /* missing argument */
                         break;
                     }
-                    qspInitArg(foundArgs + argsCount, arg, argsTypes[argsCount]);
+                    if (!qspInitArg(foundArgs + argsCount, arg, argsTypes[argsCount]))
+                        return QSP_FALSE;
                     ++argsCount;
                 }
                 else
                 {
-                    qspInitArg(foundArgs + argsCount, s, argsTypes[argsCount]);
+                    if (!qspInitArg(foundArgs + argsCount, s, argsTypes[argsCount]))
+                        return QSP_FALSE;
                     ++argsCount;
                     break;
                 }
@@ -439,34 +543,45 @@ INLINE QSP_TINYINT qspAppendRegularArgs(QSPCachedArg *foundArgs, QSP_TINYINT arg
     }
     if (argsCount < qspStats[statCode].MinArgsCount)
         *errorCode = QSP_ERR_ARGSCOUNT;
-    return argsCount;
+    *res = argsCount;
+    return QSP_TRUE;
 }
 
-INLINE QSPCachedArg *qspCopyToNewArgs(QSPCachedArg *foundArgs, QSP_TINYINT argsCount)
+INLINE QSP_BOOL qspCopyToNewArgs(QSPCachedArg *foundArgs, QSP_TINYINT argsCount, QSPCachedArg **res)
 {
     if (argsCount)
     {
         QSPCachedArg *args = (QSPCachedArg *)malloc(argsCount * sizeof(QSPCachedArg));
+        if (!args)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return QSP_FALSE;
+        }
         memcpy(args, foundArgs, argsCount * sizeof(QSPCachedArg));
-        return args;
+        *res = args;
+        return QSP_TRUE;
     }
-    return 0;
+    *res = 0;
+    return QSP_TRUE;
 }
 
-void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum)
+QSP_BOOL qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum, QSP_TINYINT codeFlags)
 {
     int statInd;
+    size_t newCount;
     QSP_TINYINT statCode;
+    QSPCachedStat *newStats;
     QSP_CHAR *statDelimPos, *paramPos;
     /* 'nextPos' points to the next position to search for a statement */
     /* 'statDelimPos' points to the statement separator (':' or '&') */
     line->Str = str;
     line->LineNum = lineNum;
-    line->LinesToElse = line->LinesToEnd = 0;
-    line->IsMultiline = QSP_FALSE;
+    /* Always search next ELSE/END starting next line since we don't have all the lines ready to find the right ones yet */
+    line->LinesToElse = line->LinesToEnd = 1;
     line->StatsCount = 0;
     line->Stats = 0;
-    if (!qspSkipSpaces(&str)) return;
+    str = qspDelSpc(str);
+    if (qspIsEmpty(str)) return QSP_TRUE;
     statInd = 0;
     statDelimPos = paramPos = 0;
     statCode = qspGetStatCode(str, &paramPos);
@@ -474,20 +589,17 @@ void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum)
     {
         QSP_CHAR *temp, *elsePos = 0, *nextPos = 0;
         QSP_BOOL toSearchElse = QSP_TRUE;
-        switch (statCode)
+        if (qspStats[statCode].Flags & QSP_STATPROP_COLONREQUIRED)
         {
-        case QSP_STAT_ACT:
-        case QSP_STAT_LOOP:
-        case QSP_STAT_IF:
-        case QSP_STAT_ELSEIF:
             statDelimPos = qspDelimPos(str, QSP_COLONDELIM_CHAR);
             if (statDelimPos)
             {
                 nextPos = statDelimPos + QSP_STATIC_LEN(QSP_COLONDELIM);
                 if (nextPos == str.End) nextPos = 0;
             }
-            break;
-        case QSP_STAT_ELSE:
+        }
+        else if (statCode == QSP_STAT_ELSE)
+        {
             str.Str = paramPos;
             qspSkipSpaces(&str);
             nextPos = str.Str;
@@ -500,8 +612,9 @@ void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum)
                     if (nextPos == str.End) nextPos = 0;
                 }
             }
-            break;
-        default:
+        }
+        else
+        {
             statDelimPos = qspDelimPos(str, QSP_STATDELIM_CHAR);
             if (statDelimPos) nextPos = statDelimPos + QSP_STATIC_LEN(QSP_STATDELIM);
             elsePos = qspKeywordPos(str, QSP_STATIC_STR(QSP_KEYWORD_ELSE), QSP_TRUE);
@@ -525,12 +638,25 @@ void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum)
                     temp = qspDelimPos(str, QSP_EQUAL_CHAR);
                 statCode = (temp ? QSP_STAT_SET : QSP_STAT_IMPLICITSTATEMENT);
             }
-            break;
         }
         while (statDelimPos && nextPos)
         {
+            newCount = (size_t)line->StatsCount + 1;
+            if (newCount > QSP_MAX_ITEMS(QSPCachedStat))
+            {
+                qspSetError(QSP_ERR_MEMORY);
+                qspFreeCachedStats(line->Stats, line->StatsCount);
+                return QSP_FALSE;
+            }
+            newStats = (QSPCachedStat *)realloc(line->Stats, newCount * sizeof(QSPCachedStat));
+            if (!newStats)
+            {
+                qspSetError(QSP_ERR_MEMORY);
+                qspFreeCachedStats(line->Stats, line->StatsCount);
+                return QSP_FALSE;
+            }
+            line->Stats = newStats;
             line->StatsCount++;
-            line->Stats = (QSPCachedStat *)realloc(line->Stats, line->StatsCount * sizeof(QSPCachedStat));
             line->Stats[statInd].Stat = statCode;
             if (paramPos)
             {
@@ -538,7 +664,11 @@ void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum)
                 qspSkipSpaces(&str);
             }
             line->Stats[statInd].EndPos = (int)(statDelimPos - line->Str.Str);
-            qspInitStatData(line->Stats + statInd, qspStringFromPair(str.Str, statDelimPos), line->Str);
+            if (!qspInitStatData(line->Stats + statInd, qspStringFromPair(str.Str, statDelimPos), line->Str))
+            {
+                qspFreeCachedStats(line->Stats, line->StatsCount);
+                return QSP_FALSE;
+            }
             ++statInd;
             str.Str = nextPos;
             qspSkipSpaces(&str);
@@ -546,20 +676,17 @@ void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum)
             statCode = qspGetStatCode(str, &paramPos);
             if (!qspIsEmpty(str) && statCode != QSP_STAT_COMMENT)
             {
-                switch (statCode)
+                if (qspStats[statCode].Flags & QSP_STATPROP_COLONREQUIRED)
                 {
-                case QSP_STAT_ACT:
-                case QSP_STAT_LOOP:
-                case QSP_STAT_IF:
-                case QSP_STAT_ELSEIF:
                     statDelimPos = qspDelimPos(str, QSP_COLONDELIM_CHAR);
                     if (statDelimPos)
                     {
                         nextPos = statDelimPos + QSP_STATIC_LEN(QSP_COLONDELIM);
                         if (nextPos == str.End) nextPos = 0;
                     }
-                    break;
-                case QSP_STAT_ELSE:
+                }
+                else if (statCode == QSP_STAT_ELSE)
+                {
                     str.Str = paramPos;
                     qspSkipSpaces(&str);
                     nextPos = str.Str;
@@ -574,8 +701,9 @@ void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum)
                     }
                     else
                         statDelimPos = 0;
-                    break;
-                default:
+                }
+                else
+                {
                     statDelimPos = qspDelimPos(str, QSP_STATDELIM_CHAR);
                     if (statDelimPos) nextPos = statDelimPos + QSP_STATIC_LEN(QSP_STATDELIM);
                     if (elsePos && str.Str >= elsePos) elsePos = 0;
@@ -599,7 +727,6 @@ void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum)
                             temp = qspDelimPos(str, QSP_EQUAL_CHAR);
                         statCode = (temp ? QSP_STAT_SET : QSP_STAT_IMPLICITSTATEMENT);
                     }
-                    break;
                 }
             }
             else
@@ -629,8 +756,22 @@ void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum)
     }
     else
     {
+        newCount = (size_t)line->StatsCount + 1;
+        if (newCount > QSP_MAX_ITEMS(QSPCachedStat))
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            qspFreeCachedStats(line->Stats, line->StatsCount);
+            return QSP_FALSE;
+        }
+        newStats = (QSPCachedStat *)realloc(line->Stats, newCount * sizeof(QSPCachedStat));
+        if (!newStats)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            qspFreeCachedStats(line->Stats, line->StatsCount);
+            return QSP_FALSE;
+        }
+        line->Stats = newStats;
         line->StatsCount++;
-        line->Stats = (QSPCachedStat *)realloc(line->Stats, line->StatsCount * sizeof(QSPCachedStat));
     }
     /* Add the last statement */
     line->Stats[statInd].Stat = statCode;
@@ -642,44 +783,43 @@ void qspInitLineOfCode(QSPLineOfCode *line, QSPString str, int lineNum)
     if (statDelimPos)
     {
         line->Stats[statInd].EndPos = (int)(statDelimPos - line->Str.Str);
-        qspInitStatData(line->Stats + statInd, qspStringFromPair(str.Str, statDelimPos), line->Str);
+        if (!qspInitStatData(line->Stats + statInd, qspStringFromPair(str.Str, statDelimPos), line->Str))
+        {
+            qspFreeCachedStats(line->Stats, line->StatsCount);
+            return QSP_FALSE;
+        }
     }
     else
     {
         line->Stats[statInd].EndPos = (int)(str.End - line->Str.Str);
-        qspInitStatData(line->Stats + statInd, str, line->Str);
-    }
-    switch (line->Stats[0].Stat)
-    {
-    case QSP_STAT_ACT:
-    case QSP_STAT_LOOP:
-    case QSP_STAT_IF:
-    case QSP_STAT_ELSEIF:
-        if (qspIsCharAtPos(line->Str, line->Str.Str + line->Stats[0].EndPos, QSP_COLONDELIM_CHAR))
+        if (!qspInitStatData(line->Stats + statInd, str, line->Str))
         {
-            if (line->StatsCount == 1)
-                line->IsMultiline = QSP_TRUE;
-            else if (line->StatsCount == 2 && line->Stats[1].Stat == QSP_STAT_COMMENT)
-                line->IsMultiline = QSP_TRUE;
+            qspFreeCachedStats(line->Stats, line->StatsCount);
+            return QSP_FALSE;
         }
-        /* Always search next ELSE/END starting next line since we don't have all the lines ready to find the right ones yet */
-        line->LinesToEnd = line->LinesToElse = 1;
-        break;
-    case QSP_STAT_ELSE:
-        if (line->StatsCount == 1)
-            line->IsMultiline = QSP_TRUE;
-        else if (line->StatsCount == 2 && line->Stats[1].Stat == QSP_STAT_COMMENT)
-            line->IsMultiline = QSP_TRUE;
-        /* Always search next ELSE/END starting next line since we don't have all the lines ready to find the right ones yet */
-        line->LinesToEnd = line->LinesToElse = 1;
-        break;
     }
+    if (!(codeFlags & QSP_CODE_SINGLELINE) && qspGetExecutableStatsCount(line) == 1)
+    {
+        QSPCachedStat *stat = line->Stats;
+        QSP_TINYINT multilineStat = qspStats[stat->Stat].MultilineStat;
+        if (multilineStat)
+        {
+            if (qspStats[stat->Stat].Flags & QSP_STATPROP_COLONREQUIRED)
+            {
+                if (qspIsCharAtPos(line->Str, line->Str.Str + stat->EndPos, QSP_COLONDELIM_CHAR))
+                    stat->Stat = multilineStat;
+            }
+            else
+                stat->Stat = multilineStat;
+        }
+    }
+    return QSP_TRUE;
 }
 
 INLINE void qspFreeArg(QSPCachedArg *arg)
 {
     if (arg->Type == QSP_ARG_COMPILED)
-        qspFreeMathExpression(arg->Data.Expression);
+        qspReleaseMathExp(arg->Data.CompiledExp);
 }
 
 INLINE void qspFreeArgs(QSPCachedArg *args, int count)
@@ -691,24 +831,24 @@ INLINE void qspFreeArgs(QSPCachedArg *args, int count)
     }
 }
 
-INLINE void qspFreeLineOfCode(QSPLineOfCode *line)
+INLINE void qspFreeCachedStats(QSPCachedStat *stats, int count)
 {
-    /* We don't release the line text here */
-    if (line->Stats)
+    if (stats)
     {
         int i, j;
-        QSPCachedStat *stat = line->Stats;
-        for (i = 0; i < line->StatsCount; ++i, ++stat)
+        QSPCachedStat *stat = stats;
+        for (i = 0; i < count; ++i, ++stat)
         {
             switch (stat->Stat)
             {
             case QSP_STAT_LOOP:
+            case QSP_STAT_MULTILINELOOP:
                 if (stat->Data.Loop)
                 {
                     QSPCachedLoop *loop = stat->Data.Loop;
                     qspFreeArg(&loop->Condition);
-                    qspFreeLineOfCode(&loop->Initializer);
-                    qspFreeLineOfCode(&loop->Iterator);
+                    qspFreeCachedStats(loop->Initializer.Stats, loop->Initializer.StatsCount);
+                    qspFreeCachedStats(loop->Iterator.Stats, loop->Iterator.StatsCount);
                     free(loop);
                 }
                 break;
@@ -735,10 +875,11 @@ INLINE void qspFreeLineOfCode(QSPLineOfCode *line)
                 }
                 break;
             case QSP_STAT_ACT:
+            case QSP_STAT_MULTILINEACT:
                 if (stat->Data.Act)
                 {
                     QSPCachedAct *act = stat->Data.Act;
-                    qspFreeArgs(act->Args, stat->ArgsCount);
+                    qspFreeArgs(act->Args, act->ArgsCount);
                     if (act->OnPressCode) qspReleaseCodeBlock(act->OnPressCode);
                     free(act);
                 }
@@ -752,7 +893,7 @@ INLINE void qspFreeLineOfCode(QSPLineOfCode *line)
                 break;
             }
         }
-        free(line->Stats);
+        free(stats);
     }
 }
 
@@ -764,31 +905,19 @@ void qspFreePrepLines(QSPLineOfCode *lines, int count)
         while (--count >= 0)
         {
             qspFreeString(&curLine->Str);
-            qspFreeLineOfCode(curLine);
+            qspFreeCachedStats(curLine->Stats, curLine->StatsCount);
             ++curLine;
         }
         free(lines);
     }
 }
 
-QSPString qspJoinPrepLines(QSPLineOfCode *s, int count, QSPString delim)
-{
-    int i;
-    QSPBufString res = qspNewBufString(0, 256);
-    for (i = 0; i < count; ++i)
-    {
-        qspAddBufText(&res, s[i].Str);
-        if (i == count - 1) break; /* don't add the delim */
-        qspAddBufText(&res, delim);
-    }
-    return qspBufStringToString(res);
-}
-
-int qspCollectLabels(QSPLineOfCode *lines, int linesCount, QSPCodeLabel **labels)
+QSP_BOOL qspCollectLabels(QSPLineOfCode *lines, int linesCount, QSPCodeLabel **labels, int *count)
 {
     QSPString name;
+    size_t newCapacity;
     QSP_CHAR *delimPos;
-    QSPCodeLabel *foundLabels = 0;
+    QSPCodeLabel *newLabels, *foundLabels = 0;
     int i, labelsCount = 0, labelsCapacity = 0;
     for (i = 0; i < linesCount; ++i, ++lines)
     {
@@ -799,12 +928,32 @@ int qspCollectLabels(QSPLineOfCode *lines, int linesCount, QSPCodeLabel **labels
             name.Str += QSP_STATIC_LEN(QSP_LABEL);
             delimPos = qspDelimPos(name, QSP_STATDELIM_CHAR);
             if (delimPos) name.End = delimPos;
-            name = qspCopyToNewText(qspDelSpc(name));
+            if (!qspCopyToNewText(qspDelSpc(name), &name))
+            {
+                qspFreeLabels(foundLabels, labelsCount);
+                return QSP_FALSE;
+            }
             qspUpperStr(&name);
             if (labelsCount >= labelsCapacity)
             {
-                labelsCapacity = labelsCount + 4;
-                foundLabels = (QSPCodeLabel *)realloc(foundLabels, labelsCapacity * sizeof(QSPCodeLabel));
+                newCapacity = (size_t)labelsCount + 4;
+                if (newCapacity > QSP_MAX_ITEMS(QSPCodeLabel))
+                {
+                    qspSetError(QSP_ERR_MEMORY);
+                    qspFreeString(&name);
+                    qspFreeLabels(foundLabels, labelsCount);
+                    return QSP_FALSE;
+                }
+                newLabels = (QSPCodeLabel *)realloc(foundLabels, newCapacity * sizeof(QSPCodeLabel));
+                if (!newLabels)
+                {
+                    qspSetError(QSP_ERR_MEMORY);
+                    qspFreeString(&name);
+                    qspFreeLabels(foundLabels, labelsCount);
+                    return QSP_FALSE;
+                }
+                foundLabels = newLabels;
+                labelsCapacity = (int)newCapacity;
             }
             foundLabels[labelsCount].Name = name;
             foundLabels[labelsCount].LineIndex = i;
@@ -813,9 +962,14 @@ int qspCollectLabels(QSPLineOfCode *lines, int linesCount, QSPCodeLabel **labels
     }
     /* Release the spare capacity */
     if (labelsCount < labelsCapacity)
-        foundLabels = (QSPCodeLabel *)realloc(foundLabels, labelsCount * sizeof(QSPCodeLabel));
+    {
+        newLabels = (QSPCodeLabel *)realloc(foundLabels, labelsCount * sizeof(QSPCodeLabel));
+        if (newLabels) /* keep old block on failure */
+            foundLabels = newLabels;
+    }
     *labels = foundLabels;
-    return labelsCount;
+    *count = labelsCount;
+    return QSP_TRUE;
 }
 
 void qspFreeLabels(QSPCodeLabel *labels, int count)
@@ -860,8 +1014,18 @@ QSP_BOOL qspUnquoteToNewText(QSPString *s, QSPString *text)
     quote = *(s->Str);
     quoted = qspStringFromPair(s->Str + 1, end - 1);
     s->Str = end;
+    if (qspIsEmpty(quoted))
+    {
+        *text = qspNullString;
+        return QSP_TRUE;
+    }
     /* Process escaped quotes */
     dest = (QSP_CHAR *)malloc(qspStrLen(quoted) * sizeof(QSP_CHAR));
+    if (!dest)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
     text->Str = dest;
     for (pos = quoted.Str; pos < quoted.End; ++pos, ++dest)
     {
@@ -984,110 +1148,137 @@ void qspPrepareStringToExecution(QSPString *str)
     }
 }
 
-INLINE QSP_BOOL qspAppendLineToResult(QSPString str, int lineNum, QSPBufString *strBuf, QSPLineOfCode *line)
+INLINE QSP_BOOL qspIsContinuedLine(QSPString str)
 {
-    QSPString lineStr;
     int eolLen = QSP_STATIC_LEN(QSP_EOLEXT) + 1; /* a space or a tab, then the marker */
-    /* Check line ending only if we add something to the combined line */
-    if (qspAddBufText(strBuf, str) && strBuf->Len >= eolLen)
+    if (qspStrLen(str) >= eolLen)
     {
-        QSPString eol = qspStringFromLen(strBuf->Str + strBuf->Len - eolLen, eolLen);
+        QSPString eol = qspStringFromPair(str.End - eolLen, str.End);
         QSPString marker = qspStringFromPair(eol.Str + 1, eol.End);
-        if (qspStrsEqual(marker, QSP_STATIC_STR(QSP_EOLEXT)) && qspIsInClass(*eol.Str, QSP_CHAR_SPACE))
-        {
-            strBuf->Len -= QSP_STATIC_LEN(QSP_EOLEXT); /* keep the space */
-            return QSP_FALSE;
-        }
+        return (qspStrsEqual(marker, QSP_STATIC_STR(QSP_EOLEXT)) && qspIsInClass(*eol.Str, QSP_CHAR_SPACE));
     }
-    lineStr = qspBufStringToString(*strBuf);
-    /* Prepare the buffer to execution */
-    qspPrepareStringToExecution(&lineStr);
-    /* Transfer ownership of the buffer to QSPLineOfCode */
-    qspInitLineOfCode(line, lineStr, lineNum);
-    return QSP_TRUE;
+    return QSP_FALSE;
 }
 
-INLINE void qspAppendLastLineToResult(QSPString str, int lineNum, QSPBufString *strBuf, QSPLineOfCode *line)
+QSP_BOOL qspPreprocessData(QSPString data, QSP_TINYINT flags, QSPCodeBlock **res)
 {
-    QSPString lineStr;
-    qspAddBufText(strBuf, str);
-    lineStr = qspBufStringToString(*strBuf);
-    /* Prepare the buffer to execution */
-    qspPrepareStringToExecution(&lineStr);
-    /* Transfer ownership of the buffer to QSPLineOfCode */
-    qspInitLineOfCode(line, lineStr, lineNum);
-}
-
-QSPCodeBlock *qspPreprocessData(QSPString data, QSP_BOOL isTopLevel)
-{
-    QSPLineOfCode *lines;
-    QSPBufString combinedBuf, strBuf;
-    QSP_CHAR *pos, quote = 0;
-    QSP_BOOL isComment = QSP_FALSE, isStatementStart = QSP_TRUE;
+    QSPString str, lineStr;
+    size_t newBufSize;
+    QSPBufString combinedBuf;
+    QSPLineOfCode *lines, *newLines;
+    QSP_CHAR *pos, *lineStart, *statementStart = 0, quote = 0;
+    QSP_BOOL isComment = QSP_FALSE;
     int codeBrackets = 0, roundBrackets = 0, squareBrackets = 0;
     int lineNum = 1, lastLineNum = 1, linesCount = 0, linesBufSize = 8;
 
-    if (qspIsEmpty(data)) return 0;
+    if (qspIsEmpty(data))
+    {
+        *res = 0;
+        return QSP_TRUE;
+    }
 
-    strBuf = qspNewBufString(0, 256);
-    combinedBuf = qspNewBufString(0, 0); /* the lines take the buffer, no spare capacity */
+    combinedBuf = qspNewBufString(0); /* the lines take the buffer, no spare capacity */
     lines = (QSPLineOfCode *)malloc(linesBufSize * sizeof(QSPLineOfCode));
+    if (!lines)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
 
-    pos = data.Str;
+    pos = lineStart = data.Str;
     while (pos < data.End)
     {
         data.Str = pos;
         if (!qspStrsPartCompare(data, QSP_STATIC_STR(QSP_STRSDELIM))) /* newline */
         {
             ++lineNum;
-            if (!quote && !roundBrackets && !squareBrackets && !codeBrackets)
+            if (!quote && !codeBrackets) /* code blocks get preprocessed later */
             {
-                /* Flush the current line */
-                if (linesCount >= linesBufSize)
+                str = qspDelSpc(qspStringFromPair(lineStart, pos));
+                if (qspIsContinuedLine(qspStringFromPair(lineStart, str.End)))
                 {
-                    linesBufSize = linesCount + 16;
-                    lines = (QSPLineOfCode *)realloc(lines, linesBufSize * sizeof(QSPLineOfCode));
+                    /* Join the next line */
+                    str.End -= QSP_STATIC_LEN(QSP_EOLEXT); /* keep the space */
+                    if (!qspAddBufText(&combinedBuf, str))
+                    {
+                        qspFreeBufString(&combinedBuf);
+                        qspFreePrepLines(lines, linesCount);
+                        return QSP_FALSE;
+                    }
+                    lineStart = pos + QSP_STATIC_LEN(QSP_STRSDELIM);
+                    if (statementStart == str.End) /* line continuation doesn't start a statement */
+                        statementStart = 0;
                 }
-                if (qspAppendLineToResult(qspDelSpc(qspBufStringToString(strBuf)), lastLineNum, &combinedBuf, lines + linesCount))
+                else if (!roundBrackets && !squareBrackets)
                 {
+                    /* Flush the current line */
+                    if (linesCount >= linesBufSize)
+                    {
+                        newBufSize = (size_t)linesCount + 16;
+                        if (newBufSize > QSP_MAX_ITEMS(QSPLineOfCode))
+                        {
+                            qspSetError(QSP_ERR_MEMORY);
+                            qspFreeBufString(&combinedBuf);
+                            qspFreePrepLines(lines, linesCount);
+                            return QSP_FALSE;
+                        }
+                        newLines = (QSPLineOfCode *)realloc(lines, newBufSize * sizeof(QSPLineOfCode));
+                        if (!newLines)
+                        {
+                            qspSetError(QSP_ERR_MEMORY);
+                            qspFreeBufString(&combinedBuf);
+                            qspFreePrepLines(lines, linesCount);
+                            return QSP_FALSE;
+                        }
+                        lines = newLines;
+                        linesBufSize = (int)newBufSize;
+                    }
+                    if (!qspAddBufText(&combinedBuf, str))
+                    {
+                        qspFreeBufString(&combinedBuf);
+                        qspFreePrepLines(lines, linesCount);
+                        return QSP_FALSE;
+                    }
+                    lineStr = qspBufStringToString(combinedBuf);
+                    /* Prepare the buffer to execution */
+                    qspPrepareStringToExecution(&lineStr);
+                    /* Transfer ownership of the buffer to QSPLineOfCode */
+                    if (!qspInitLineOfCode(lines + linesCount, lineStr, lastLineNum, flags))
+                    {
+                        qspFreeBufString(&combinedBuf);
+                        qspFreePrepLines(lines, linesCount);
+                        return QSP_FALSE;
+                    }
                     /* Reset state for the next line */
-                    combinedBuf = qspNewBufString(0, 0);
+                    combinedBuf = qspNewBufString(0);
                     isComment = QSP_FALSE;
-                    isStatementStart = QSP_TRUE;
+                    statementStart = 0;
                     lastLineNum = lineNum;
                     ++linesCount;
+                    lineStart = pos + QSP_STATIC_LEN(QSP_STRSDELIM);
                 }
-                qspUpdateBufString(&strBuf, qspNullString);
-            }
-            else
-            {
-                /* The newline is inside a string / brackets / code block */
-                qspAddBufText(&strBuf, QSP_STATIC_STR(QSP_STRSDELIM));
             }
             pos += QSP_STATIC_LEN(QSP_STRSDELIM);
             continue;
         }
 
-        /* Add current character to buffer */
-        qspAddBufChar(&strBuf, *pos);
+        if (!statementStart && !qspIsInClass(*pos, QSP_CHAR_SPACE | QSP_CHAR_NEWLINE))
+            statementStart = pos;
 
         if (quote) /* inside a quoted string */
         {
             if (*pos == quote)
             {
                 if (pos + 1 < data.End && *(pos + 1) == quote)
-                {
                     ++pos;
-                    qspAddBufChar(&strBuf, quote);
-                }
                 else
                     quote = 0; /* end of string */
             }
         }
-        else if (qspIsInClass(*pos, QSP_CHAR_QUOT)) /* new quoted string */
+        else if (qspIsInClass(*pos, QSP_CHAR_QUOT))
         {
+            /* New quoted string */
             quote = *pos;
-            isStatementStart = QSP_FALSE;
         }
         else if (codeBrackets) /* inside a code block */
         {
@@ -1097,10 +1288,10 @@ QSPCodeBlock *qspPreprocessData(QSPString data, QSP_BOOL isTopLevel)
             case QSP_RCODE_CHAR: --codeBrackets; break;
             }
         }
-        else if (*pos == QSP_LCODE_CHAR) /* new code block */
+        else if (*pos == QSP_LCODE_CHAR)
         {
+            /* New code block */
             codeBrackets = 1;
-            isStatementStart = QSP_FALSE;
         }
         else if (!isComment) /* ignore () [] brackets inside strings, code blocks and comments */
         {
@@ -1108,35 +1299,76 @@ QSPCodeBlock *qspPreprocessData(QSPString data, QSP_BOOL isTopLevel)
             switch (*pos)
             {
             case QSP_COMMENT_CHAR:
-                if (isStatementStart)
-                {
+                if (statementStart == pos)
                     isComment = QSP_TRUE;
-                    isStatementStart = QSP_FALSE;
-                }
                 break;
             case QSP_STATDELIM_CHAR:
-                isStatementStart = (!roundBrackets && !squareBrackets);
+            case QSP_COLONDELIM_CHAR:
+                if (!roundBrackets && !squareBrackets)
+                    statementStart = 0;
                 break;
-            case QSP_LRBRACK_CHAR: QSP_INC_POSITIVE(roundBrackets); isStatementStart = QSP_FALSE; break;
-            case QSP_RRBRACK_CHAR: QSP_DEC_POSITIVE(roundBrackets); isStatementStart = QSP_FALSE; break;
-            case QSP_LSBRACK_CHAR: QSP_INC_POSITIVE(squareBrackets); isStatementStart = QSP_FALSE; break;
-            case QSP_RSBRACK_CHAR: QSP_DEC_POSITIVE(squareBrackets); isStatementStart = QSP_FALSE; break;
-            default:
-                if (isStatementStart && !qspIsInClass(*pos, QSP_CHAR_SPACE))
-                    isStatementStart = QSP_FALSE;
-                break;
+            case QSP_LRBRACK_CHAR: QSP_INC_POSITIVE(roundBrackets); break;
+            case QSP_RRBRACK_CHAR: QSP_DEC_POSITIVE(roundBrackets); break;
+            case QSP_LSBRACK_CHAR: QSP_INC_POSITIVE(squareBrackets); break;
+            case QSP_RSBRACK_CHAR: QSP_DEC_POSITIVE(squareBrackets); break;
             }
         }
         ++pos;
     }
     /* Append the final line */
-    if (linesCount + 1 != linesBufSize)
-        lines = (QSPLineOfCode *)realloc(lines, (linesCount + 1) * sizeof(QSPLineOfCode));
-    qspAppendLastLineToResult(qspDelSpc(qspBufStringToString(strBuf)), lastLineNum, &combinedBuf, lines + linesCount);
-    qspFreeBufString(&strBuf);
+    if (linesCount >= linesBufSize)
+    {
+        newBufSize = (size_t)linesCount + 1;
+        if (newBufSize > QSP_MAX_ITEMS(QSPLineOfCode))
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            qspFreeBufString(&combinedBuf);
+            qspFreePrepLines(lines, linesCount);
+            return QSP_FALSE;
+        }
+        newLines = (QSPLineOfCode *)realloc(lines, newBufSize * sizeof(QSPLineOfCode));
+        if (!newLines)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            qspFreeBufString(&combinedBuf);
+            qspFreePrepLines(lines, linesCount);
+            return QSP_FALSE;
+        }
+        lines = newLines;
+        linesBufSize = (int)newBufSize;
+    }
+    str = qspDelSpc(qspStringFromPair(lineStart, data.End));
+    if (!qspAddBufText(&combinedBuf, str))
+    {
+        qspFreeBufString(&combinedBuf);
+        qspFreePrepLines(lines, linesCount);
+        return QSP_FALSE;
+    }
+    lineStr = qspBufStringToString(combinedBuf);
+    /* Prepare the buffer to execution */
+    qspPrepareStringToExecution(&lineStr);
+    /* Transfer ownership of the buffer to QSPLineOfCode */
+    if (!qspInitLineOfCode(lines + linesCount, lineStr, lastLineNum, flags))
+    {
+        qspFreeBufString(&combinedBuf);
+        qspFreePrepLines(lines, linesCount);
+        return QSP_FALSE;
+    }
     ++linesCount;
+    /* Release the spare capacity */
+    if (linesCount < linesBufSize)
+    {
+        newLines = (QSPLineOfCode *)realloc(lines, linesCount * sizeof(QSPLineOfCode));
+        if (newLines) /* keep old block on failure */
+            lines = newLines;
+    }
 
-    return qspNewCodeBlock(lines, linesCount, isTopLevel);
+    if (!qspNewCodeBlock(lines, linesCount, flags, res))
+    {
+        qspFreePrepLines(lines, linesCount);
+        return QSP_FALSE;
+    }
+    return QSP_TRUE;
 }
 
 void qspClearAllCodeBlocks(QSP_BOOL toInit)
@@ -1159,14 +1391,20 @@ void qspClearAllCodeBlocks(QSP_BOOL toInit)
     }
 }
 
-QSPCodeBlock *qspGetCachedCodeBlock(QSPString s)
+QSP_BOOL qspGetCachedCodeBlock(QSPString s, QSPCodeBlock **res)
 {
+    QSPString text;
+    QSPCodeBlock *code;
     QSPCachedCodeBlock *block;
     QSPCachedCodeBlocksBucket *bucket;
     int i, blocksCount;
-    if (qspIsEmpty(s)) return 0;
+    if (qspIsEmpty(s))
+    {
+        *res = 0;
+        return QSP_TRUE;
+    }
     if (qspStrLen(s) > QSP_MAXCACHEDCODELEN) /* too long to cache */
-        return qspPreprocessData(s, QSP_FALSE);
+        return qspPreprocessData(s, 0, res);
     /* Find a correct bucket by hash value */
     bucket = qspCachedCodeBlocks + qspGetTextHash(s) % QSP_CACHEDCODEBUCKETS;
     /* Search for existing item in the bucket */
@@ -1176,8 +1414,17 @@ QSPCodeBlock *qspGetCachedCodeBlock(QSPString s)
         if (qspStrsEqual(block->Text, s))
         {
             qspAcquireCodeBlock(block->Code);
-            return block->Code;
+            *res = block->Code;
+            return QSP_TRUE;
         }
+    }
+    /* Preprocess the new code */
+    if (!qspPreprocessData(s, 0, &code))
+        return QSP_FALSE;
+    if (!qspCopyToNewText(s, &text))
+    {
+        qspReleaseCodeBlock(code);
+        return QSP_FALSE;
     }
     if (blocksCount < QSP_MAXCACHEDCODEBUCKETSIZE)
     {
@@ -1194,16 +1441,16 @@ QSPCodeBlock *qspGetCachedCodeBlock(QSPString s)
         /* Update the next item to be evicted */
         bucket->BlockToEvict = (bucket->BlockToEvict + 1) % QSP_MAXCACHEDCODEBUCKETSIZE;
     }
-    /* Preprocess the new code */
-    block->Code = qspPreprocessData(s, QSP_FALSE);
-    block->Text = qspCopyToNewText(s);
+    block->Code = code;
+    block->Text = text;
     qspAcquireCodeBlock(block->Code);
-    return block->Code;
+    *res = block->Code;
+    return QSP_TRUE;
 }
 
 QSP_BOOL qspParseTargetFields(QSPCachedTarget *target)
 {
-    QSPField fields[QSP_MAXMATHOPARGS];
+    QSPField fields[QSP_MAXMATHOPARGS], *newFields;
     QSPCachedArg args[QSP_MAXMATHOPARGS];
     QSPString path, dynamicNames[QSP_MAXMATHOPARGS];
     int i, fieldsCount, dynamicCount;
@@ -1215,33 +1462,51 @@ QSP_BOOL qspParseTargetFields(QSPCachedTarget *target)
         qspSetError(QSP_ERR_INCORRECTFIELDNAME);
         return QSP_FALSE;
     }
+    if (!fieldsCount) return QSP_TRUE;
     /* Prepare code of dynamic names */
     dynamicCount = 0;
     for (i = 0; i < fieldsCount; ++i)
     {
         if (fields[i].NameIndex < 0)
         {
-            qspInitArg(args + dynamicCount, dynamicNames[i], QSP_TYPE_UNDEF);
+            if (!qspInitArg(args + dynamicCount, dynamicNames[i], QSP_TYPE_UNDEF))
+            {
+                qspFreeArgs(args, dynamicCount);
+                return QSP_FALSE;
+            }
             ++dynamicCount;
         }
     }
-    if (fieldsCount)
+    newFields = (QSPField *)malloc(fieldsCount * sizeof(QSPField));
+    if (!newFields)
     {
-        if (!QSP_ISDEF(target->VarType)) target->VarType = fields[fieldsCount - 1].Value.Type;
-        target->FieldsCount = fieldsCount;
-        target->Fields = (QSPField *)malloc(fieldsCount * sizeof(QSPField));
-        memcpy(target->Fields, fields, fieldsCount * sizeof(QSPField));
+        qspSetError(QSP_ERR_MEMORY);
+        qspFreeArgs(args, dynamicCount);
+        return QSP_FALSE;
     }
+    memcpy(newFields, fields, fieldsCount * sizeof(QSPField));
     if (dynamicCount)
     {
+        QSPCachedArg *newDynamicFields = (QSPCachedArg *)malloc(dynamicCount * sizeof(QSPCachedArg));
+        if (!newDynamicFields)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            free(newFields);
+            qspFreeArgs(args, dynamicCount);
+            return QSP_FALSE;
+        }
+        memcpy(newDynamicFields, args, dynamicCount * sizeof(QSPCachedArg));
         target->DynamicCount = dynamicCount;
-        target->DynamicFields = (QSPCachedArg *)malloc(dynamicCount * sizeof(QSPCachedArg));
-        memcpy(target->DynamicFields, args, dynamicCount * sizeof(QSPCachedArg));
+        target->DynamicFields = newDynamicFields;
     }
+    if (!QSP_ISDEF(target->VarType))
+        target->VarType = fields[fieldsCount - 1].Value.Type;
+    target->FieldsCount = fieldsCount;
+    target->Fields = newFields;
     return QSP_TRUE;
 }
 
-QSP_BOOL qspCalculateTargetFields(QSPCachedTarget *target, QSPField *fields, QSP_TINYINT mode)
+QSP_BOOL qspCalculateTargetFields(QSPCachedTarget *target, QSP_BOOL toIntern, QSPField *fields)
 {
     QSPVariant name;
     QSPField *fieldsEnd;
@@ -1257,8 +1522,9 @@ QSP_BOOL qspCalculateTargetFields(QSPCachedTarget *target, QSPField *fields, QSP
     {
         if (fields->NameIndex < 0)
         {
-            if (!qspCalculateTypedArgValue(fieldArg, QSP_TYPE_STR, &name)) return QSP_FALSE;
-            if (!qspGetFieldNameIndex(QSP_STR(name), mode, &fields->NameIndex))
+            if (!qspCalculateTypedArgValue(fieldArg, QSP_TYPE_STR, &name))
+                return QSP_FALSE;
+            if (!qspGetFieldNameIndex(QSP_STR(name), toIntern, &fields->NameIndex))
             {
                 qspFreeVariant(&name);
                 return QSP_FALSE;
@@ -1276,16 +1542,15 @@ QSP_BOOL qspCalculateArgValue(QSPCachedArg *arg, QSPVariant *res)
     switch (arg->Type)
     {
     case QSP_ARG_COMPILED:
-        return qspCalculateValue(arg->Data.Expression, arg->Data.Expression->ItemsCount - 1, res);
+        return qspCalculateValue(arg->Data.CompiledExp, arg->Data.CompiledExp->ItemsCount - 1, res);
     case QSP_ARG_LITERAL:
-        qspCopyToNewVariant(res, &arg->Data.Value);
-        return QSP_TRUE;
+        return qspCopyToNewVariant(&arg->Data.Value, res);
     case QSP_ARG_EXPRESSION:
         {
             /* The text is compiled on the first evaluation */
-            QSPMathExpression *expression = qspCompileMathExpression(arg->Data.Text);
+            QSPMathExp *expression = qspCompileMathExp(arg->Data.Text);
             if (!expression) return QSP_FALSE;
-            arg->Data.Expression = expression;
+            arg->Data.CompiledExp = expression;
             arg->Type = QSP_ARG_COMPILED;
             return qspCalculateValue(expression, expression->ItemsCount - 1, res);
         }

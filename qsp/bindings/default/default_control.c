@@ -85,14 +85,16 @@ int QSPGetLocationNames(QSPString *locNames, int namesBufSize)
 /* Get base description of the specified location */
 QSPString QSPGetLocationDesc(QSPString locName)
 {
-    QSPLocation *loc = qspGetLocByName(locName);
+    QSPLocation *loc;
+    if (!qspGetLocByName(locName, &loc)) return qspNullString;
     if (loc) return loc->Desc;
     return qspNullString;
 }
 /* Get base actions of the specified location */
 int QSPGetLocationActions(QSPString locName, QSPListItem *actions, int actionsBufSize)
 {
-    QSPLocation *loc = qspGetLocByName(locName);
+    QSPLocation *loc;
+    if (!qspGetLocByName(locName, &loc)) return -1;
     if (loc)
     {
         int i;
@@ -108,7 +110,8 @@ int QSPGetLocationActions(QSPString locName, QSPListItem *actions, int actionsBu
 /* Get code of the base action of the specified location */
 int QSPGetLocationActionCode(QSPString locName, int actionIndex, QSPLineInfo *lines, int linesBufSize)
 {
-    QSPLocation *loc = qspGetLocByName(locName);
+    QSPLocation *loc;
+    if (!qspGetLocByName(locName, &loc)) return -1;
     if (loc && actionIndex >= 0 && actionIndex < loc->ActionsCount)
     {
         QSPCodeBlock *code = loc->Actions[actionIndex].OnPressCode;
@@ -119,7 +122,8 @@ int QSPGetLocationActionCode(QSPString locName, int actionIndex, QSPLineInfo *li
 /* Get code of the specified location */
 int QSPGetLocationCode(QSPString locName, QSPLineInfo *lines, int linesBufSize)
 {
-    QSPLocation *loc = qspGetLocByName(locName);
+    QSPLocation *loc;
+    if (!qspGetLocByName(locName, &loc)) return -1;
     if (loc)
     {
         QSPCodeBlock *code = loc->OnVisitCode;
@@ -175,9 +179,9 @@ QSPString QSPGetVarsDesc(void)
 }
 /* ------------------------------------------------------------ */
 /* Synchronize the value of the text input control */
-void QSPSetInputStrText(QSPString val)
+QSP_BOOL QSPSetInputStrText(QSPString val)
 {
-    qspUpdateText(&qspCurInput, val);
+    return qspUpdateText(&qspCurInput, val);
 }
 /* ------------------------------------------------------------ */
 /* Actions */
@@ -231,7 +235,10 @@ int QSPGetObjects(QSPObjectItem *items, int itemsBufSize)
 {
     int i;
     for (i = 0; i < qspCurObjsCount && i < itemsBufSize; ++i)
-        qspGetObjectInfoByIndex(i, items + i);
+    {
+        if (!qspGetObjectInfoByIndex(i, items + i))
+            return 0;
+    }
     return qspCurObjsCount;
 }
 /* Set index of the selected object */
@@ -269,7 +276,8 @@ void QSPShowWindow(int type, QSP_BOOL toShow)
 /* Get the number of items in an array */
 QSP_BOOL QSPGetVarValuesCount(QSPString name, int *count)
 {
-    QSPVarData *varData = qspVarDataByName(name, QSP_REF_GETSILENTLY, 0);
+    QSPVarData *varData;
+    if (!qspFindVarDataByName(name, &varData)) return QSP_FALSE;
     if (varData)
     {
         *count = varData->ValsCount;
@@ -281,10 +289,11 @@ QSP_BOOL QSPGetVarValuesCount(QSPString name, int *count)
 /* Get index of an item by key */
 QSP_BOOL QSPGetVarIndexByKey(QSPString name, QSPVariant key, int *ind)
 {
-    QSPVarData *varData = qspVarDataByName(name, QSP_REF_GETSILENTLY, 0);
+    QSPVarData *varData;
+    if (!qspFindVarDataByName(name, &varData)) return QSP_FALSE;
     if (varData)
     {
-        int arrIndex = qspGetVarItemIndex(varData, key, QSP_FALSE);
+        int arrIndex = qspGetVarItemIndex(varData, key);
         if (arrIndex >= 0 && arrIndex < varData->ValsCount)
         {
             *ind = arrIndex;
@@ -297,7 +306,8 @@ QSP_BOOL QSPGetVarIndexByKey(QSPString name, QSPVariant key, int *ind)
 /* Get value & key of the specified array item, both are optional */
 QSP_BOOL QSPGetVarValue(QSPString name, int ind, QSPVariant *value, QSPVariant *key)
 {
-    QSPVarData *varData = qspVarDataByName(name, QSP_REF_GETSILENTLY, 0);
+    QSPVarData *varData;
+    if (!qspFindVarDataByName(name, &varData)) return QSP_FALSE;
     if (varData && ind >= 0 && ind < varData->ValsCount)
     {
         if (value) *value = varData->Values[ind];
@@ -314,9 +324,12 @@ QSP_BOOL QSPGetVarValue(QSPString name, int ind, QSPVariant *value, QSPVariant *
     return QSP_FALSE;
 }
 /* Get index of a name */
-int QSPGetNameIndex(QSPString name, QSP_BOOL toCreate)
+int QSPGetNameIndex(QSPString name, QSP_BOOL toIntern)
 {
-    return qspGetNameIndex(name, toCreate);
+    int nameIndex;
+    if (!qspGetNameIndex(name, toIntern, &nameIndex))
+        return 0;
+    return nameIndex;
 }
 /* Get name by index */
 QSPString QSPGetName(int nameIndex)
@@ -327,7 +340,8 @@ QSPString QSPGetName(int nameIndex)
 QSP_BOOL QSPConvertValueToString(QSPVariant value, QSP_CHAR *buf, int bufSize)
 {
     int resLen;
-    QSPString res = qspGetVariantAsString(&value);
+    QSPString res;
+    if (!qspGetVariantAsString(&value, &res)) return QSP_FALSE;
     resLen = qspStrLen(res);
     if (resLen >= bufSize) resLen = bufSize - 1;
     if (resLen) memcpy(buf, res.Str, resLen * sizeof(QSP_CHAR));
@@ -338,14 +352,14 @@ QSP_BOOL QSPConvertValueToString(QSPVariant value, QSP_CHAR *buf, int bufSize)
 /* Get numeric value of the specified array item */
 QSP_BOOL QSPGetNumVarValue(QSPString name, int ind, QSP_BIGINT *res)
 {
-    *res = qspGetVarNumValue(name, ind);
-    return QSP_TRUE;
+    return qspGetVarNumValue(name, ind, res);
 }
 /* Get string value of the specified array item */
 QSP_BOOL QSPGetStrVarValue(QSPString name, int ind, QSP_CHAR *buf, int bufSize)
 {
     int resLen;
-    QSPString res = qspGetVarStrValue(name, ind);
+    QSPString res;
+    if (!qspGetVarStrValue(name, ind, &res)) return QSP_FALSE;
     resLen = qspStrLen(res);
     if (resLen >= bufSize) resLen = bufSize - 1;
     if (resLen) memcpy(buf, res.Str, resLen * sizeof(QSP_CHAR));
@@ -369,15 +383,16 @@ QSP_BOOL QSPExecString(QSPString s, QSP_BOOL toRefreshUI)
 QSP_BOOL QSPCalculateStrExpression(QSPString s, QSP_CHAR *buf, int bufSize, QSP_BOOL toRefreshUI)
 {
     int resLen;
-    QSPString codeStr;
     QSPVariant value;
     qspPrepareExecution(QSP_FALSE);
-    codeStr = qspCopyToNewText(s);
-    qspPrepareStringToExecution(&codeStr);
-    value = qspCalculateExprValue(codeStr);
-    qspFreeString(&codeStr);
+    if (!qspCalculateExprValue(s, &value))
+        value = qspGetEmptyVariant(QSP_TYPE_UNDEF);
     if (qspErrorNum) return QSP_FALSE;
-    qspConvertVariantTo(&value, QSP_TYPE_STR);
+    if (!qspConvertVariantTo(&value, QSP_TYPE_STR))
+    {
+        qspFreeVariant(&value);
+        return QSP_FALSE;
+    }
     resLen = qspStrLen(QSP_STR(value));
     if (resLen >= bufSize) resLen = bufSize - 1;
     if (resLen) memcpy(buf, QSP_STR(value).Str, resLen * sizeof(QSP_CHAR));
@@ -389,13 +404,10 @@ QSP_BOOL QSPCalculateStrExpression(QSPString s, QSP_CHAR *buf, int bufSize, QSP_
 /* Calculate numeric value of an expression (causes execution of code) */
 QSP_BOOL QSPCalculateNumExpression(QSPString s, QSP_BIGINT *res, QSP_BOOL toRefreshUI)
 {
-    QSPString codeStr;
     QSPVariant value;
     qspPrepareExecution(QSP_FALSE);
-    codeStr = qspCopyToNewText(s);
-    qspPrepareStringToExecution(&codeStr);
-    value = qspCalculateExprValue(codeStr);
-    qspFreeString(&codeStr);
+    if (!qspCalculateExprValue(s, &value))
+        value = qspGetEmptyVariant(QSP_TYPE_UNDEF);
     if (qspErrorNum) return QSP_FALSE;
     if (!qspConvertVariantTo(&value, QSP_TYPE_NUM))
     {
@@ -474,7 +486,14 @@ QSP_BOOL QSPSaveGameAsData(void *buf, int *bufSize, QSP_BOOL toRefreshUI)
         {
             /* Happens when we passed insufficient buffer, the new value contains required buffer size */
             /* We have to reserve some extra space to account for game updates during subsequent calls */
-            *bufSize += QSP_SAVEDGAMEDATAEXTRASPACE;
+            size_t newBufSize = (size_t)*bufSize + QSP_SAVEDGAMEDATAEXTRASPACE;
+            if (newBufSize > QSP_MAX_ITEMS(unsigned char))
+            {
+                qspSetError(QSP_ERR_MEMORY);
+                *bufSize = 0;
+                return QSP_FALSE;
+            }
+            *bufSize = (int)newBufSize;
         }
         return QSP_FALSE;
     }

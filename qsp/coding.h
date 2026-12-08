@@ -13,21 +13,35 @@
 
     #define QSP_CODREMOV 5
 
+    typedef struct
+    {
+        QSPString Text;
+        QSPString *RawStrs;
+        QSPString *Strs;
+        int StrsCount;
+    } QSPFileStrs;
+
+    typedef struct
+    {
+        QSPBufString Text;
+        QSP_BOOL IsUCS2;
+    } QSPBufFileStrs;
+
     extern const unsigned char qspCP1251ToUpperTable[];
     extern const unsigned char qspCP1251ToLowerTable[];
     extern const unsigned char qspKOI8RToUpperTable[];
     extern const unsigned char qspKOI8RToLowerTable[];
 
     /* External functions */
-    void *qspStringToFileData(QSPString s, QSP_BOOL isUCS2, int *dataSize);
-    QSPString qspStringFromFileData(void *data, int dataSize, QSP_BOOL isUCS2);
-    QSPString qspEncodeString(QSPString str, QSP_BOOL isUCS2);
-    QSPString qspDecodeString(QSPString str, QSP_BOOL isUCS2);
-    QSP_BIGINT qspReadEncodedIntVal(QSPString val, QSP_BOOL isUCS2);
-    void qspAppendEncodedIntVal(QSPBufString *s, QSP_BIGINT val, QSP_BOOL isUCS2);
-    void qspAppendEncodedStrVal(QSPBufString *s, QSPString val, QSP_BOOL isUCS2);
-    void qspAppendStrVal(QSPBufString *s, QSPString val);
-    void qspAppendEncodedVariant(QSPBufString *s, QSPVariant val, QSP_BOOL isUCS2);
-    QSP_BOOL qspReadEncodedVariant(QSPString *strs, int strsCount, int *curIndex, QSP_BOOL isUCS2, QSPVariant *val);
+    QSP_BOOL qspStrsFromFileData(void *data, int dataSize, QSPFileStrs *res);
+    void qspFreeFileStrs(QSPFileStrs *fileStrs);
+    QSPBufFileStrs qspNewBufFileStrs(QSP_BOOL isUCS2, int capacityIncrement);
+    int qspStrsToFileData(QSPBufFileStrs *fileStrs, void *buf, int bufSize);
+    void qspFreeBufFileStrs(QSPBufFileStrs *fileStrs);
+    QSP_BOOL qspAppendIntVal(QSPBufFileStrs *fileStrs, QSP_BIGINT val);
+    QSP_BOOL qspAppendStrVal(QSPBufFileStrs *fileStrs, QSPString val);
+    QSP_BOOL qspAppendRawStrVal(QSPBufFileStrs *fileStrs, QSPString val);
+    QSP_BOOL qspAppendVariant(QSPBufFileStrs *fileStrs, QSPVariant val);
+    QSP_BOOL qspReadVariant(QSPString *strs, int strsCount, int *curIndex, QSPVariant *val);
 
 #endif

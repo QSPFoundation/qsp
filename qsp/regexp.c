@@ -9,8 +9,7 @@
 #include "errors.h"
 #include "text.h"
 
-int qspCompiledRegExpsCurInd = 0;
-QSPRegExp qspCompiledRegExps[QSP_MAXCACHEDREGEXPS];
+QSPCachedRegExpsBucket qspCachedRegExps[QSP_CACHEDREGEXPBUCKETS];
 
 INLINE QSPString qspGetSafeString(QSPString s);
 
@@ -22,78 +21,124 @@ INLINE QSPString qspGetSafeString(QSPString s)
 
 void qspClearAllRegExps(QSP_BOOL toInit)
 {
-    int i;
-    QSPRegExp *exp = qspCompiledRegExps;
-    for (i = 0; i < QSP_MAXCACHEDREGEXPS; ++i)
+    int i, j;
+    QSPRegExp *exp;
+    QSPCachedRegExpsBucket *bucket = qspCachedRegExps;
+    for (i = 0; i < QSP_CACHEDREGEXPBUCKETS; ++i, ++bucket)
     {
-        if (!toInit && exp->CompiledExp)
+        if (!toInit && bucket->ExpsCount)
         {
-            qspFreeString(&exp->Text);
-            onig_free(exp->CompiledExp);
+            for (j = bucket->ExpsCount, exp = bucket->Exps; j > 0; --j, ++exp)
+            {
+                qspFreeString(&exp->Text);
+                onig_free(exp->CompiledExp);
+            }
         }
-        exp->Text = qspNullString;
-        exp->CompiledExp = 0;
-        ++exp;
+        bucket->ExpsCount = 0;
+        bucket->ExpToEvict = 0;
     }
-    qspCompiledRegExpsCurInd = 0;
 }
 
 QSPRegExp *qspRegExpGetCompiled(QSPString exp)
 {
-    int i;
-    QSPString safeExp;
+    int i, expsCount, onigRes;
+    QSPString safeExp, text;
     regex_t *onigExp;
     OnigErrorInfo onigInfo;
-    QSPRegExp *compExp = qspCompiledRegExps;
-    for (i = 0; i < QSP_MAXCACHEDREGEXPS; ++i)
+    QSPRegExp *compExp;
+    QSPCachedRegExpsBucket *bucket;
+    bucket = qspCachedRegExps + qspGetTextHash(exp) % QSP_CACHEDREGEXPBUCKETS;
+    expsCount = bucket->ExpsCount;
+    for (i = expsCount, compExp = bucket->Exps; i > 0; --i, ++compExp)
     {
-        if (!compExp->CompiledExp) break;
         if (qspStrsEqual(exp, compExp->Text))
             return compExp;
-        ++compExp;
     }
     safeExp = qspGetSafeString(exp);
-    if (onig_new(&onigExp, (OnigUChar *)safeExp.Str, (OnigUChar *)safeExp.End,
-        ONIG_OPTION_DEFAULT, QSP_ONIG_ENC, ONIG_SYNTAX_PERL_NG, &onigInfo))
+    onigRes = onig_new(&onigExp, (OnigUChar *)safeExp.Str, (OnigUChar *)safeExp.End,
+        ONIG_OPTION_DEFAULT, QSP_ONIG_ENC, ONIG_SYNTAX_PERL_NG, &onigInfo);
+    if (ONIG_IS_PATTERN_ERROR(onigRes))
     {
         qspSetError(QSP_ERR_INCORRECTREGEXP);
         return 0;
     }
-    compExp = qspCompiledRegExps + qspCompiledRegExpsCurInd;
-    if (compExp->CompiledExp)
+    if (onigRes != ONIG_NORMAL)
     {
+        qspSetError(QSP_ERR_INTERNAL);
+        return 0;
+    }
+    if (!qspCopyToNewText(exp, &text))
+    {
+        onig_free(onigExp);
+        return 0;
+    }
+    if (expsCount < QSP_MAXCACHEDREGEXPBUCKETSIZE)
+    {
+        compExp = bucket->Exps + expsCount;
+        bucket->ExpsCount++;
+    }
+    else
+    {
+        compExp = bucket->Exps + bucket->ExpToEvict;
         qspFreeString(&compExp->Text);
         onig_free(compExp->CompiledExp);
+        bucket->ExpToEvict = (bucket->ExpToEvict + 1) % QSP_MAXCACHEDREGEXPBUCKETSIZE;
     }
-    compExp->Text = qspCopyToNewText(exp);
+    compExp->Text = text;
     compExp->CompiledExp = onigExp;
-    qspCompiledRegExpsCurInd = (qspCompiledRegExpsCurInd + 1) % QSP_MAXCACHEDREGEXPS;
     return compExp;
 }
 
-QSP_BOOL qspRegExpStrMatch(QSPRegExp *exp, QSPString str)
+QSP_BOOL qspRegExpStrMatch(QSPRegExp *exp, QSPString str, QSP_BOOL *res)
 {
+    int onigRes;
     QSPString safeStr = qspGetSafeString(str);
     OnigUChar *onigBeg = (OnigUChar *)safeStr.Str, *onigEnd = (OnigUChar *)safeStr.End;
-    return (QSP_BOOL)(onig_match(exp->CompiledExp, onigBeg, onigEnd, onigBeg, 0, ONIG_OPTION_NONE) == onigEnd - onigBeg);
+    onigRes = onig_match(exp->CompiledExp, onigBeg, onigEnd, onigBeg, 0, ONIG_OPTION_NONE);
+    if (onigRes == ONIG_MISMATCH)
+    {
+        *res = QSP_FALSE;
+        return QSP_TRUE;
+    }
+    if (onigRes < 0)
+    {
+        qspSetError(QSP_ERR_INTERNAL);
+        return QSP_FALSE;
+    }
+    *res = (QSP_BOOL)(onigRes == onigEnd - onigBeg);
+    return QSP_TRUE;
 }
 
-QSP_CHAR *qspRegExpStrSearch(QSPRegExp *exp, QSPString str, QSP_CHAR *startPos, int groupInd, int *foundLen)
+QSP_BOOL qspRegExpStrSearch(QSPRegExp *exp, QSPString str, QSP_CHAR *startPos, int groupInd, QSP_CHAR **foundPos, int *foundLen)
 {
-    QSP_CHAR *foundPos = 0;
+    int onigRes;
+    OnigRegion onigReg;
+    QSP_CHAR *pos = 0;
     QSPString safeStr = qspGetSafeString(str);
     OnigUChar *onigStart, *onigBeg = (OnigUChar *)safeStr.Str, *onigEnd = (OnigUChar *)safeStr.End;
-    OnigRegion *onigReg = onig_region_new();
     onigStart = (startPos ? (OnigUChar *)startPos : onigBeg); /* allows correct searching within the whole string */
-    if (onig_search(exp->CompiledExp, onigBeg, onigEnd, onigStart, onigEnd, onigReg, ONIG_OPTION_NONE) >= 0)
+    onig_region_init(&onigReg);
+    onigRes = onig_search(exp->CompiledExp, onigBeg, onigEnd, onigStart, onigEnd, &onigReg, ONIG_OPTION_NONE);
+    if (onigRes == ONIG_MISMATCH)
     {
-        if (groupInd >= 0 && groupInd < onigReg->num_regs && onigReg->beg[groupInd] >= 0)
-        {
-            foundPos = str.Str + (onigReg->beg[groupInd] / sizeof(QSP_CHAR));
-            if (foundLen) *foundLen = (int)((onigReg->end[groupInd] - onigReg->beg[groupInd]) / sizeof(QSP_CHAR));
-        }
+        onig_region_free(&onigReg, 0);
+        if (foundLen) *foundLen = 0;
+        *foundPos = 0;
+        return QSP_TRUE;
     }
-    if (foundLen && !foundPos) *foundLen = 0;
-    onig_region_free(onigReg, 1);
-    return foundPos;
+    if (onigRes < 0)
+    {
+        qspSetError(QSP_ERR_INTERNAL);
+        onig_region_free(&onigReg, 0);
+        return QSP_FALSE;
+    }
+    if (groupInd >= 0 && groupInd < onigReg.num_regs && onigReg.beg[groupInd] >= 0)
+    {
+        pos = str.Str + (onigReg.beg[groupInd] / sizeof(QSP_CHAR));
+        if (foundLen) *foundLen = (int)((onigReg.end[groupInd] - onigReg.beg[groupInd]) / sizeof(QSP_CHAR));
+    }
+    onig_region_free(&onigReg, 0);
+    if (foundLen && !pos) *foundLen = 0;
+    *foundPos = pos;
+    return QSP_TRUE;
 }

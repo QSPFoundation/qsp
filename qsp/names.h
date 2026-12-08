@@ -23,8 +23,9 @@
     extern int qspNamesGeneration;
 
     /* External functions */
-    int qspGetExactNameIndex(QSPString name, unsigned int nameHash, QSP_BOOL toIntern);
-    int qspGetNameIndex(QSPString name, QSP_BOOL toIntern);
+    QSP_BOOL qspGetExactNameIndex(QSPString name, unsigned int nameHash, QSP_BOOL toIntern, int *res);
+    QSP_BOOL qspGetNameIndex(QSPString name, QSP_BOOL toIntern, int *res);
+    int qspAddStaticName(QSPString name);
     QSPString qspGetNameText(int nameIndex);
     void qspAdvanceNamesGeneration(void);
     void qspReleaseNamesGeneration(void);

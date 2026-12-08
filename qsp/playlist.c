@@ -16,7 +16,7 @@ QSPPlayListFile qspPLFiles[QSP_MAXPLFILES];
 int qspPLFilesCount = 0;
 
 INLINE int qspSearchPlayList(QSPString file);
-INLINE QSP_BOOL qspAddToPlayList(QSPString file, int volume);
+INLINE QSP_BOOL qspAddToPlayList(QSPString file, int volume, QSP_BOOL *isAdded);
 INLINE void qspRemoveFromPlayList(QSPString file);
 INLINE int qspCopyPlayListFiles(QSPPlayListFile **files);
 INLINE void qspFreePlayListFiles(QSPPlayListFile *files, int count);
@@ -44,16 +44,22 @@ INLINE int qspSearchPlayList(QSPString file)
     return -1;
 }
 
-INLINE QSP_BOOL qspAddToPlayList(QSPString file, int volume)
+INLINE QSP_BOOL qspAddToPlayList(QSPString file, int volume, QSP_BOOL *isAdded)
 {
     int fileIndex = qspSearchPlayList(file);
     if (fileIndex < 0)
     {
-        if (qspPLFilesCount == QSP_MAXPLFILES) return QSP_FALSE;
+        if (qspPLFilesCount == QSP_MAXPLFILES)
+        {
+            *isAdded = QSP_FALSE;
+            return QSP_TRUE;
+        }
+        if (!qspCopyToNewText(file, &qspPLFiles[qspPLFilesCount].Name))
+            return QSP_FALSE;
         fileIndex = qspPLFilesCount++;
-        qspPLFiles[fileIndex].Name = qspCopyToNewText(file);
     }
     qspPLFiles[fileIndex].Volume = volume;
+    *isAdded = QSP_TRUE;
     return QSP_TRUE;
 }
 
@@ -75,9 +81,18 @@ INLINE int qspCopyPlayListFiles(QSPPlayListFile **files)
     {
         int i;
         QSPPlayListFile *destFiles = (QSPPlayListFile *)malloc(count * sizeof(QSPPlayListFile));
+        if (!destFiles)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            return -1;
+        }
         for (i = 0; i < count; ++i)
         {
-            destFiles[i].Name = qspCopyToNewText(qspPLFiles[i].Name);
+            if (!qspCopyToNewText(qspPLFiles[i].Name, &destFiles[i].Name))
+            {
+                qspFreePlayListFiles(destFiles, i);
+                return -1;
+            }
             destFiles[i].Volume = qspPLFiles[i].Volume;
         }
         *files = destFiles;
@@ -102,15 +117,21 @@ INLINE void qspPlayFile(QSPString file, int volume, QSP_BOOL toAddToPlayList)
 {
     if (!qspIsAnyString(file)) return;
     if (volume < 0 || volume > 100) return;
-    if (toAddToPlayList && !qspAddToPlayList(file, volume))
+    if (toAddToPlayList)
     {
-        int oldLocationState = qspLocationState;
-        qspRefreshPlayList();
-        if (qspLocationState != oldLocationState) return;
-        if (!qspAddToPlayList(file, volume))
+        QSP_BOOL isAdded;
+        if (!qspAddToPlayList(file, volume, &isAdded)) return;
+        if (!isAdded)
         {
-            qspSetError(QSP_ERR_CANTPLAYFILE);
-            return;
+            int oldLocationState = qspLocationState;
+            qspRefreshPlayList();
+            if (qspLocationState != oldLocationState) return;
+            if (!qspAddToPlayList(file, volume, &isAdded)) return;
+            if (!isAdded)
+            {
+                qspSetError(QSP_ERR_CANTPLAYFILE);
+                return;
+            }
         }
     }
     qspCallPlayFile(file, volume);
@@ -124,6 +145,7 @@ void qspPlayPLFiles(void)
     if (qspLocationState != oldLocationState) return;
     /* Copy files, the host can change the playlist */
     count = qspCopyPlayListFiles(&files);
+    if (count < 0) return;
     for (i = 0; i < count; ++i)
     {
         qspPlayFile(files[i].Name, files[i].Volume, QSP_FALSE);
@@ -139,6 +161,7 @@ void qspRefreshPlayList(void)
     int i, count, oldLocationState = qspLocationState;
     /* Copy files, the host can change the playlist */
     count = qspCopyPlayListFiles(&files);
+    if (count < 0) return;
     for (i = 0; i < count; ++i)
     {
         isPlaying = qspCallIsPlayingFile(files[i].Name);

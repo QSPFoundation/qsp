@@ -6,11 +6,13 @@
  */
 
 #include "declarations.h"
-#include "codetools.h"
-#include "locations.h"
 
 #ifndef QSP_ERRSDEFINES
     #define QSP_ERRSDEFINES
+
+    typedef struct QSPLocation_s QSPLocation;
+    typedef struct QSPCodeBlock_s QSPCodeBlock;
+    typedef struct QSPLineOfCode_s QSPLineOfCode;
 
     typedef struct
     {

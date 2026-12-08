@@ -48,6 +48,7 @@ void qspCallDebug(QSPString str)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniStr = qspToJavaString(javaEnv, str);
+        if (!jniStr) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -103,6 +104,7 @@ void qspCallSetInputStrText(QSPString text)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniText = qspToJavaString(javaEnv, text);
+        if (!jniText) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -121,6 +123,7 @@ void qspCallSystem(QSPString cmd)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniCmd = qspToJavaString(javaEnv, cmd);
+        if (!jniCmd) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -139,6 +142,7 @@ void qspCallOpenGame(QSPString file)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniFile = qspToJavaString(javaEnv, file);
+        if (!jniFile) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -157,6 +161,7 @@ void qspCallIncludeGame(QSPString file)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniFile = qspToJavaString(javaEnv, file);
+        if (!jniFile) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -175,6 +180,7 @@ void qspCallRemoveGame(QSPString file)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniFile = qspToJavaString(javaEnv, file);
+        if (!jniFile) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -207,6 +213,7 @@ void qspCallOpenGameStatus(QSPString file)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniFile = qspToJavaString(javaEnv, file);
+        if (!jniFile) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -225,6 +232,7 @@ void qspCallSaveGameStatus(QSPString file)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniFile = qspToJavaString(javaEnv, file);
+        if (!jniFile) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -243,6 +251,7 @@ void qspCallShowMessage(QSPString text)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniText = qspToJavaString(javaEnv, text);
+        if (!jniText) return;
 
         qspPrepareCallback(&state, QSP_TRUE);
 
@@ -268,9 +277,21 @@ int qspCallShowMenu(QSPListItem *items, int count)
 
         /* Allocate an array */
         jniMenuArray = (*javaEnv)->NewObjectArray(javaEnv, count, qspListItemClass, 0);
+        if (!jniMenuArray)
+        {
+            qspSetError(QSP_ERR_MEMORY);
+            qspFinalizeCallback(&state, QSP_FALSE);
+            return -1;
+        }
         for (i = 0; i < count; ++i)
         {
             jniItem = qspToJavaListItem(javaEnv, items[i].Name, items[i].Image);
+            if (!jniItem)
+            {
+                (*javaEnv)->DeleteLocalRef(javaEnv, jniMenuArray);
+                qspFinalizeCallback(&state, QSP_FALSE);
+                return -1;
+            }
             (*javaEnv)->SetObjectArrayElement(javaEnv, jniMenuArray, i, jniItem);
             (*javaEnv)->DeleteLocalRef(javaEnv, jniItem);
         }
@@ -293,6 +314,7 @@ void qspCallShowPicture(QSPString file)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniFile = qspToJavaString(javaEnv, file);
+        if (!jniFile) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -325,6 +347,7 @@ void qspCallPlayFile(QSPString file, int volume)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniFile = qspToJavaString(javaEnv, file);
+        if (!jniFile) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -344,6 +367,7 @@ QSP_BOOL qspCallIsPlayingFile(QSPString file)
         QSP_BOOL isPlaying;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniFile = qspToJavaString(javaEnv, file);
+        if (!jniFile) return QSP_FALSE;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -364,6 +388,7 @@ void qspCallCloseFile(QSPString file)
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniFile = qspToJavaString(javaEnv, file);
+        if (!jniFile) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
@@ -414,20 +439,25 @@ QSPString qspCallInputBox(QSPString text)
         QSPString res;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniRes, jniText = qspToJavaString(javaEnv, text);
+        if (!jniText) return qspNullString;
 
         qspPrepareCallback(&state, QSP_TRUE);
 
         jniRes = (*javaEnv)->CallObjectMethod(javaEnv, qspApiObject, qspCallbacks[QSP_CALL_INPUTBOX], jniText);
-        res = qspFromJavaString(javaEnv, jniRes);
 
         (*javaEnv)->DeleteLocalRef(javaEnv, jniText);
-        (*javaEnv)->DeleteLocalRef(javaEnv, jniRes);
 
         if (!qspFinalizeCallback(&state, QSP_FALSE))
         {
-            qspFreeString(&res);
+            (*javaEnv)->DeleteLocalRef(javaEnv, jniRes);
             return qspNullString;
         }
+        if (!qspFromJavaString(javaEnv, jniRes, &res))
+        {
+            (*javaEnv)->DeleteLocalRef(javaEnv, jniRes);
+            return qspNullString;
+        }
+        (*javaEnv)->DeleteLocalRef(javaEnv, jniRes);
         return res;
     }
     return qspNullString;
@@ -442,20 +472,25 @@ QSPString qspCallVersion(QSPString param)
         QSPString res;
         JNIEnv *javaEnv = qspGetJniEnv();
         jstring jniRes, jniParam = qspToJavaString(javaEnv, param);
+        if (!jniParam) return qspNullString;
 
         qspPrepareCallback(&state, QSP_FALSE);
 
         jniRes = (*javaEnv)->CallObjectMethod(javaEnv, qspApiObject, qspCallbacks[QSP_CALL_VERSION], jniParam);
-        res = qspFromJavaString(javaEnv, jniRes);
 
         (*javaEnv)->DeleteLocalRef(javaEnv, jniParam);
-        (*javaEnv)->DeleteLocalRef(javaEnv, jniRes);
 
         if (!qspFinalizeCallback(&state, QSP_FALSE))
         {
-            qspFreeString(&res);
+            (*javaEnv)->DeleteLocalRef(javaEnv, jniRes);
             return qspNullString;
         }
+        if (!qspFromJavaString(javaEnv, jniRes, &res))
+        {
+            (*javaEnv)->DeleteLocalRef(javaEnv, jniRes);
+            return qspNullString;
+        }
+        (*javaEnv)->DeleteLocalRef(javaEnv, jniRes);
         return res;
     }
     return qspNullString;
