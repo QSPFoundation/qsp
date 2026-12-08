@@ -89,7 +89,7 @@ QSP_BOOL qspCopyToNewText(QSPString s, QSPString *res)
     return QSP_TRUE;
 }
 
-QSP_BOOL qspCopyStrs(QSPString **dest, QSPString *src, int start, int end)
+QSP_BOOL qspCopyStrs(QSPString *src, int start, int end, QSPString **res)
 {
     int count = end - start;
     if (src && count)
@@ -109,10 +109,10 @@ QSP_BOOL qspCopyStrs(QSPString **dest, QSPString *src, int start, int end)
                 return QSP_FALSE;
             }
         }
-        *dest = destStrs;
+        *res = destStrs;
     }
     else
-        *dest = 0;
+        *res = 0;
     return QSP_TRUE;
 }
 

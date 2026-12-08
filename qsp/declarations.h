@@ -53,6 +53,11 @@
     #define QSP_MAX_SIZE ((size_t)-1)
     #define QSP_MAX_ITEMS(type) (QSP_MAX_SIZE / sizeof(type) < INT_MAX ? QSP_MAX_SIZE / sizeof(type) : INT_MAX)
 
+    #define QSP_SLOTSCOUNT(capacity) ((capacity) * 2) /* hash tables are half full at most */
+    #define QSP_SLOTSMASK(capacity) (QSP_SLOTSCOUNT(capacity) - 1) /* the capacity has to be a power of 2 */
+    #define QSP_MAX_CAPACITY(itemType, slotType) (QSP_MAX_ITEMS(itemType) < QSP_MAX_ITEMS(slotType) / 2 ? \
+        QSP_MAX_ITEMS(itemType) : QSP_MAX_ITEMS(slotType) / 2)
+
     #define QSP_INC_POSITIVE(x) (++(x))
     #define QSP_DEC_POSITIVE(x) ((x) -= ((x) > 0))
 

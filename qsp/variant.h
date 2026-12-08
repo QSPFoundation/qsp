@@ -109,26 +109,26 @@
         return ret;
     }
 
-    INLINE QSP_BOOL qspCopyToNewVariant(QSPVariant *dest, QSPVariant *src)
+    INLINE QSP_BOOL qspCopyToNewVariant(QSPVariant *src, QSPVariant *res)
     {
-        switch (QSP_BASETYPE(dest->Type = src->Type))
+        switch (QSP_BASETYPE(res->Type = src->Type))
         {
         case QSP_TYPE_UNDEF:
-            dest->Val = src->Val;
+            res->Val = src->Val;
             break;
         case QSP_TYPE_TUPLE:
-            return qspCopyToNewTuple(QSP_PTUPLE(src), &QSP_PTUPLE(dest));
+            return qspCopyToNewTuple(QSP_PTUPLE(src), &QSP_PTUPLE(res));
         case QSP_TYPE_NUM:
-            QSP_PNUM(dest) = QSP_PNUM(src);
+            QSP_PNUM(res) = QSP_PNUM(src);
             break;
         case QSP_TYPE_STR:
-            return qspCopyToNewText(QSP_PSTR(src), &QSP_PSTR(dest));
+            return qspCopyToNewText(QSP_PSTR(src), &QSP_PSTR(res));
         case QSP_TYPE_VARREF:
         case QSP_TYPE_LOCREF:
-            dest->Val.Ref = src->Val.Ref;
+            res->Val.Ref = src->Val.Ref;
             break;
         default:
-            qspInitVariant(dest, src->Type); /* shouldn't happen */
+            qspInitVariant(res, src->Type); /* shouldn't happen */
             break;
         }
         return QSP_TRUE;
@@ -139,7 +139,7 @@
         if (src)
         {
             if (!QSP_ISDEF(baseType) || QSP_BASETYPE(src->Type) == baseType)
-                return qspCopyToNewVariant(dest, src);
+                return qspCopyToNewVariant(src, dest);
         }
         qspInitVariant(dest, baseType);
         return QSP_TRUE;
@@ -154,10 +154,10 @@
         }
     }
 
-    INLINE void qspMoveToNewVariant(QSPVariant *dest, QSPVariant *src)
+    INLINE void qspMoveToNewVariant(QSPVariant *src, QSPVariant *res)
     {
-        dest->Val = src->Val;
-        dest->Type = src->Type;
+        res->Val = src->Val;
+        res->Type = src->Type;
         qspInitVariant(src, src->Type);
     }
 

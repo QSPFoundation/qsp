@@ -110,7 +110,7 @@
     QSP_BOOL qspInitQuotedField(QSPField *field, QSPString name, QSP_TINYINT fieldType);
     QSP_BOOL qspParseFieldName(QSPString *s, QSPField *field, QSPString *code);
     int qspParseFieldsPath(QSPString *s, QSP_TINYINT varType, QSPField *fields, QSPString *dynamicNames);
-    int qspGetFieldsFromPath(QSPTuple path, QSPField *fields, QSP_BOOL toIntern);
+    int qspGetFieldsFromPath(QSPTuple path, QSP_BOOL toIntern, QSPField *fields);
     QSP_BOOL qspGetVarFieldValueByArg(QSPVariant *arg, QSPVariant index, QSPTuple path, QSPVariant *res);
     QSP_BOOL qspGetVarStrValue(QSPString name, int valIndex, QSPString *res);
     QSP_BOOL qspGetVarNumValue(QSPString name, int valIndex, QSP_BIGINT *res);
@@ -184,15 +184,15 @@
         varData->KeysCapacity = 0;
     }
 
-    INLINE void qspMoveVarData(QSPVarData *dest, QSPVarData *src)
+    INLINE void qspMoveVarData(QSPVarData *src, QSPVarData *res)
     {
-        dest->Values = src->Values;
-        dest->ValsCount = src->ValsCount;
-        dest->ValsCapacity = src->ValsCapacity;
-        dest->Keys = src->Keys;
-        dest->KeysSlots = src->KeysSlots;
-        dest->KeysCount = src->KeysCount;
-        dest->KeysCapacity = src->KeysCapacity;
+        res->Values = src->Values;
+        res->ValsCount = src->ValsCount;
+        res->ValsCapacity = src->ValsCapacity;
+        res->Keys = src->Keys;
+        res->KeysSlots = src->KeysSlots;
+        res->KeysCount = src->KeysCount;
+        res->KeysCapacity = src->KeysCapacity;
         qspInitVarData(src);
     }
 

@@ -72,7 +72,7 @@ INLINE QSP_BOOL qspCheckGame(QSPString *rawStrs, QSPString *strs, int count);
 INLINE QSP_BOOL qspPrepareGameData(void *data, int dataSize, QSPFileStrs *res);
 INLINE QSP_BOOL qspLoadGameData(QSPString *rawStrs, QSPString *strs);
 INLINE QSP_BOOL qspAppendGameStatus(QSPBufFileStrs *fileStrs, QSP_BIGINT msecsCount);
-INLINE QSP_BOOL qspSkipLines(int totalLinesCount, int linesToSkip, int *index);
+INLINE QSP_BOOL qspSkipLines(int totalLinesCount, int *index, int linesToSkip);
 INLINE QSP_BOOL qspGetIntValueAndSkipLine(QSPString *strs, int totalLinesCount, int *index, int *value);
 INLINE QSP_BOOL qspCheckVarNameAndSkipLine(QSPString *strs, int totalLinesCount, int *index);
 INLINE QSP_BOOL qspCheckGameStatus(QSPString *rawStrs, QSPString *strs, int strsCount, QSP_BOOL toCheckCRC);
@@ -140,7 +140,7 @@ INLINE void qspRestoreCurrentIncFiles(void)
     if (qspLocationState != oldLocationState) return;
     /* Copy files, the host can change the includes */
     count = qspCurIncFilesCount;
-    if (!qspCopyStrs(&files, qspCurIncFiles, 0, count))
+    if (!qspCopyStrs(qspCurIncFiles, 0, count, &files))
         return;
     for (i = 0; i < count; ++i)
     {
@@ -579,7 +579,7 @@ QSP_BOOL qspSaveGameStatus(void *buf, int *bufSize, QSP_BOOL isUCS)
     return QSP_TRUE;
 }
 
-INLINE QSP_BOOL qspSkipLines(int totalLinesCount, int linesToSkip, int *index)
+INLINE QSP_BOOL qspSkipLines(int totalLinesCount, int *index, int linesToSkip)
 {
     if ((*index += linesToSkip) >= totalLinesCount) return QSP_FALSE;
     return QSP_TRUE;
@@ -592,7 +592,7 @@ INLINE QSP_BOOL qspGetIntValueAndSkipLine(QSPString *strs, int totalLinesCount, 
     num = qspStrToNum(strs[*index], 0);
     *value = QSP_TOINT(num);
     if (*value != num) return QSP_FALSE;
-    return qspSkipLines(totalLinesCount, 1, index);
+    return qspSkipLines(totalLinesCount, index, 1);
 }
 
 INLINE QSP_BOOL qspCheckVarNameAndSkipLine(QSPString *strs, int totalLinesCount, int *index)
@@ -601,7 +601,7 @@ INLINE QSP_BOOL qspCheckVarNameAndSkipLine(QSPString *strs, int totalLinesCount,
     if (*index >= totalLinesCount) return QSP_FALSE;
     plainName = qspPrepareVarName(strs[*index], 0);
     if (qspIsEmpty(plainName)) return QSP_FALSE;
-    return qspSkipLines(totalLinesCount, 1, index);
+    return qspSkipLines(totalLinesCount, index, 1);
 }
 
 INLINE QSP_BOOL qspCheckGameStatus(QSPString *rawStrs, QSPString *strs, int strsCount, QSP_BOOL toCheckCRC)
@@ -623,7 +623,7 @@ INLINE QSP_BOOL qspCheckGameStatus(QSPString *rawStrs, QSPString *strs, int strs
     /* qspCurSelObject */
     if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &selObject)) return QSP_FALSE;
     /* view path, input, main desc, vars desc, location, windows state */
-    if (!qspSkipLines(strsCount, 6, &ind)) return QSP_FALSE;
+    if (!qspSkipLines(strsCount, &ind, 6)) return QSP_FALSE;
     /* qspTimerInterval */
     if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &temp)) return QSP_FALSE;
     if (temp < 0) return QSP_FALSE;
@@ -631,12 +631,12 @@ INLINE QSP_BOOL qspCheckGameStatus(QSPString *rawStrs, QSPString *strs, int strs
     if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXPLFILES) return QSP_FALSE;
     /* playlist files: name + volume */
-    if (!qspSkipLines(strsCount, 2 * count, &ind)) return QSP_FALSE;
+    if (!qspSkipLines(strsCount, &ind, 2 * count)) return QSP_FALSE;
     /* included files count */
     if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXINCFILES) return QSP_FALSE;
     /* included files */
-    if (!qspSkipLines(strsCount, count, &ind)) return QSP_FALSE;
+    if (!qspSkipLines(strsCount, &ind, count)) return QSP_FALSE;
     /* qspCurActsCount */
     if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXACTIONS || selAction >= count) return QSP_FALSE;
@@ -644,7 +644,7 @@ INLINE QSP_BOOL qspCheckGameStatus(QSPString *rawStrs, QSPString *strs, int strs
     for (i = 0; i < count; ++i)
     {
         /* description + image */
-        if (!qspSkipLines(strsCount, 2, &ind)) return QSP_FALSE;
+        if (!qspSkipLines(strsCount, &ind, 2)) return QSP_FALSE;
         /* lines of code count */
         if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &groupsCount)) return QSP_FALSE;
         if (groupsCount < 0) return QSP_FALSE;
@@ -656,19 +656,19 @@ INLINE QSP_BOOL qspCheckGameStatus(QSPString *rawStrs, QSPString *strs, int strs
         if (groupsCount)
         {
             /* flags */
-            if (!qspSkipLines(strsCount, 1, &ind)) return QSP_FALSE;
+            if (!qspSkipLines(strsCount, &ind, 1)) return QSP_FALSE;
             /* lines */
             for (j = 0; j < groupsCount; ++j)
             {
                 /* line of code */
-                if (!qspSkipLines(strsCount, 1, &ind)) return QSP_FALSE;
+                if (!qspSkipLines(strsCount, &ind, 1)) return QSP_FALSE;
                 /* line number */
                 if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &temp)) return QSP_FALSE;
                 if (temp < 0) return QSP_FALSE;
             }
         }
         /* action's location + source index */
-        if (!qspSkipLines(strsCount, 2, &ind)) return QSP_FALSE;
+        if (!qspSkipLines(strsCount, &ind, 2)) return QSP_FALSE;
         /* action's top-level line */
         if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &temp)) return QSP_FALSE;
         if (temp < 0) return QSP_FALSE;
@@ -677,7 +677,7 @@ INLINE QSP_BOOL qspCheckGameStatus(QSPString *rawStrs, QSPString *strs, int strs
     if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXOBJECTS || selObject >= count) return QSP_FALSE;
     /* objects: name + image */
-    if (!qspSkipLines(strsCount, 2 * count, &ind)) return QSP_FALSE;
+    if (!qspSkipLines(strsCount, &ind, 2 * count)) return QSP_FALSE;
     /* qspCurObjsGroupsCount */
     if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &count)) return QSP_FALSE;
     if (count < 0 || count > QSP_MAXOBJECTS) return QSP_FALSE;
@@ -685,7 +685,7 @@ INLINE QSP_BOOL qspCheckGameStatus(QSPString *rawStrs, QSPString *strs, int strs
     for (i = 0; i < count; ++i)
     {
         /* name + description + image */
-        if (!qspSkipLines(strsCount, 3, &ind)) return QSP_FALSE;
+        if (!qspSkipLines(strsCount, &ind, 3)) return QSP_FALSE;
         /* updatedFields */
         if (!qspGetIntValueAndSkipLine(strs, strsCount, &ind, &temp)) return QSP_FALSE;
         if (temp < 0) return QSP_FALSE;

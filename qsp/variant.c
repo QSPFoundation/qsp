@@ -35,7 +35,7 @@ INLINE QSP_BOOL qspSumSimpleVariants(QSPVariant *arg1, QSPVariant *arg2, QSPVari
     switch (QSP_BASETYPE(arg1->Type))
     {
     case QSP_TYPE_UNDEF:
-        if (!qspCopyToNewVariant(res, arg2))
+        if (!qspCopyToNewVariant(arg2, res))
             return QSP_FALSE;
         break;
     case QSP_TYPE_TUPLE: /* tuples get processed before calling this function */
@@ -428,7 +428,7 @@ QSP_BOOL qspAutoConvertAppend(QSPVariant *arg1, QSPVariant *arg2, QSPVariant *re
             qspInitVariant(res, QSP_TYPE_STR); /* undefined & undefined is an empty string */
             break;
         case QSP_TYPE_TUPLE:
-            qspMoveToNewVariant(res, arg2); /* the empty value doesn't change the other one */
+            qspMoveToNewVariant(arg2, res); /* the empty value doesn't change the other one */
             break;
         case QSP_TYPE_NUM:
         case QSP_TYPE_STR:
@@ -445,7 +445,7 @@ QSP_BOOL qspAutoConvertAppend(QSPVariant *arg1, QSPVariant *arg2, QSPVariant *re
         switch (QSP_BASETYPE(arg2->Type))
         {
         case QSP_TYPE_UNDEF:
-            qspMoveToNewVariant(res, arg1);
+            qspMoveToNewVariant(arg1, res);
             break;
         case QSP_TYPE_TUPLE:
             if (!qspMergeTuples(&QSP_PTUPLE(arg1), &QSP_PTUPLE(arg2), &QSP_PTUPLE(res)))

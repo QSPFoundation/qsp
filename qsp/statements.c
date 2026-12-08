@@ -35,7 +35,7 @@ INLINE int qspSearchElse(QSPLineOfCode *lines, int start, int end);
 INLINE int qspSearchEnd(QSPLineOfCode *lines, int start, int end);
 INLINE int qspSearchLabel(QSPCodeBlock *code, int startLine, int endLine, QSPString name);
 INLINE QSP_BOOL qspExecString(QSPLineOfCode *line, int startStat, int endStat, QSPString *jumpTo);
-INLINE QSP_BOOL qspExecBlockStatement(QSPCodeBlock *code, int endLine, QSPString *jumpTo, int *lineInd);
+INLINE QSP_BOOL qspExecBlockStatement(QSPCodeBlock *code, int endLine, int *lineInd, QSPString *jumpTo);
 INLINE QSP_BOOL qspExecStringWithLocals(QSPLineOfCode *line, int startStat, int endStat, QSPString *jumpTo);
 INLINE QSP_BOOL qspStatementIf(QSPLineOfCode *line, int startStat, int endStat, QSPString *jumpTo);
 INLINE QSP_BOOL qspCheckCondition(QSPCachedArg *condition);
@@ -509,7 +509,7 @@ INLINE QSP_BOOL qspExecString(QSPLineOfCode *line, int startStat, int endStat, Q
     return QSP_FALSE;
 }
 
-INLINE QSP_BOOL qspExecBlockStatement(QSPCodeBlock *code, int endLine, QSPString *jumpTo, int *lineInd)
+INLINE QSP_BOOL qspExecBlockStatement(QSPCodeBlock *code, int endLine, int *lineInd, QSPString *jumpTo)
 {
     int blockEnd, elseLine, blockStart = *lineInd;
     QSPLineOfCode *lines = code->Lines, *headerLine = lines + blockStart;
@@ -605,7 +605,7 @@ QSP_BOOL qspExecCode(QSPCodeBlock *code, int startLine, int endLine, QSPString *
                 toExit = qspExecString(line, 0, line->StatsCount, jumpTo);
             }
             else
-                toExit = qspExecBlockStatement(code, endLine, jumpTo, &i);
+                toExit = qspExecBlockStatement(code, endLine, &i, jumpTo);
         }
         else
         {

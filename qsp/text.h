@@ -15,10 +15,6 @@
     #define QSP_LSUBEX QSP_FMT("<<")
     #define QSP_RSUBEX QSP_FMT(">>")
     #define QSP_HASHSEED 2166136261u
-    #define QSP_SLOTSCOUNT(capacity) ((capacity) * 2) /* hash tables are half full at most */
-    #define QSP_SLOTSMASK(capacity) (QSP_SLOTSCOUNT(capacity) - 1) /* the capacity has to be a power of 2 */
-    #define QSP_MAX_CAPACITY(itemType, slotType) (QSP_MAX_ITEMS(itemType) < QSP_MAX_ITEMS(slotType) / 2 ? \
-        QSP_MAX_ITEMS(itemType) : QSP_MAX_ITEMS(slotType) / 2)
 
     /* Frequently used classes of characters */
     enum
@@ -48,7 +44,7 @@
     void qspInitSymbolClasses(void);
     QSP_BOOL qspConcatText(QSPString val1, QSPString val2, QSPString *res);
     QSP_BOOL qspCopyToNewText(QSPString s, QSPString *res);
-    QSP_BOOL qspCopyStrs(QSPString **dest, QSPString *src, int start, int end);
+    QSP_BOOL qspCopyStrs(QSPString *src, int start, int end, QSPString **res);
     void qspFreeStrs(QSPString *strs, int count);
     QSP_BOOL qspIsStrNumber(QSPString s);
     QSP_BIGINT qspStrToNum(QSPString s, QSP_BOOL *isValid);

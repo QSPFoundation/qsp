@@ -152,7 +152,7 @@ INLINE QSP_BOOL qspStringFromFileData(void *data, int dataSize, QSP_BOOL isUCS2,
 INLINE QSP_BOOL qspEncodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res);
 INLINE QSP_BOOL qspDecodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res);
 INLINE int qspSplitFileText(QSPString text, QSPString **res);
-INLINE QSP_BOOL qspDecodeStrs(QSPString **dest, QSPString *src, int count, QSP_BOOL isUCS2);
+INLINE QSP_BOOL qspDecodeStrs(QSPString *src, int count, QSP_BOOL isUCS2, QSPString **res);
 INLINE QSP_BOOL qspReadField(QSPString *strs, int strsCount, int *curIndex, QSPField *field);
 
 INLINE unsigned char qspDirectConvertSB(unsigned char ch, const unsigned char *table)
@@ -411,7 +411,7 @@ INLINE int qspSplitFileText(QSPString text, QSPString **res)
     return count;
 }
 
-INLINE QSP_BOOL qspDecodeStrs(QSPString **dest, QSPString *src, int count, QSP_BOOL isUCS2)
+INLINE QSP_BOOL qspDecodeStrs(QSPString *src, int count, QSP_BOOL isUCS2, QSPString **res)
 {
     int i;
     QSPString *destStrs = (QSPString *)malloc(count * sizeof(QSPString));
@@ -428,7 +428,7 @@ INLINE QSP_BOOL qspDecodeStrs(QSPString **dest, QSPString *src, int count, QSP_B
             return QSP_FALSE;
         }
     }
-    *dest = destStrs;
+    *res = destStrs;
     return QSP_TRUE;
 }
 
@@ -445,7 +445,7 @@ QSP_BOOL qspStrsFromFileData(void *data, int dataSize, QSPFileStrs *res)
         qspFreeString(&text);
         return QSP_FALSE;
     }
-    if (!qspDecodeStrs(&strs, rawStrs, count, isUCS2))
+    if (!qspDecodeStrs(rawStrs, count, isUCS2, &strs))
     {
         free(rawStrs);
         qspFreeString(&text);

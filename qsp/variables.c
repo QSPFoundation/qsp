@@ -68,7 +68,7 @@ INLINE void qspRemoveVarItem(QSPVarData *varData, int valIndex);
 INLINE int qspGetVarKeyLowerBound(QSPVarData *varData, int valIndex);
 INLINE QSP_BOOL qspIsPosIndex(QSPVariant *index);
 INLINE int qspReserveVarItemIndex(QSPVarData *varData, QSPVariant index);
-INLINE QSP_BOOL qspResolveTarget(QSPResolvedTarget *resolved, QSPCachedTarget *target, QSP_BOOL toCreate);
+INLINE QSP_BOOL qspResolveTarget(QSPCachedTarget *target, QSP_BOOL toCreate, QSPResolvedTarget *res);
 INLINE void qspFreeResolvedTarget(QSPResolvedTarget *resolved, QSPCachedTarget *target);
 INLINE QSP_BOOL qspGetVarItemValue(QSPVarData *varData, int valIndex, QSP_TINYINT varType, QSPVariant *res);
 INLINE QSP_BOOL qspGetVarItemFieldValue(QSPVarData *varData, int valIndex, QSP_TINYINT varType, QSPField *fields, int count, QSPVariant *res);
@@ -352,7 +352,7 @@ INLINE QSPSharedVarData *qspShareVarByArg(QSPVariant *arg)
             qspSetError(QSP_ERR_MEMORY);
             return 0;
         }
-        qspMoveVarData(&sharedData->Data, &var->Data.Own);
+        qspMoveVarData(&var->Data.Own, &sharedData->Data);
         sharedData->RefsCount = 1;
         var->IsRef = QSP_TRUE;
         var->Data.Shared = sharedData;
@@ -483,13 +483,13 @@ INLINE QSP_BOOL qspFillVarValues(QSPVarData *varData, QSPVariant *vals, int coun
     if (toMove)
     {
         for (i = 0; i < count; ++i)
-            qspMoveToNewVariant(values + i, vals + i);
+            qspMoveToNewVariant(vals + i, values + i);
     }
     else
     {
         for (i = 0; i < count; ++i)
         {
-            if (!qspCopyToNewVariant(values + i, vals + i))
+            if (!qspCopyToNewVariant(vals + i, values + i))
             {
                 qspFreeVariants(values, i);
                 free(values);
@@ -531,7 +531,7 @@ INLINE QSP_BOOL qspFillVarKeys(QSPVarData *varData, QSPVarKey *keys, int count, 
     {
         for (i = 0; i < count; ++i)
         {
-            qspMoveToNewVariant(&newKeys[i].Key, &keys[i].Key);
+            qspMoveToNewVariant(&keys[i].Key, &newKeys[i].Key);
             newKeys[i].Hash = keys[i].Hash;
             newKeys[i].Index = keys[i].Index - valIndexOffset;
         }
@@ -540,7 +540,7 @@ INLINE QSP_BOOL qspFillVarKeys(QSPVarData *varData, QSPVarKey *keys, int count, 
     {
         for (i = 0; i < count; ++i)
         {
-            if (!qspCopyToNewVariant(&newKeys[i].Key, &keys[i].Key))
+            if (!qspCopyToNewVariant(&keys[i].Key, &newKeys[i].Key))
             {
                 while (--i >= 0)
                     qspFreeVariant(&newKeys[i].Key);
@@ -587,7 +587,7 @@ QSP_BOOL qspSetArgs(QSPVariant *args, int count)
     qspInitVarData(&newData);
     if (!qspFillVarValues(&newData, args, count, QSP_FALSE)) return QSP_FALSE;
     qspEmptyVarData(varData);
-    qspMoveVarData(varData, &newData);
+    qspMoveVarData(&newData, varData);
     return QSP_TRUE;
 }
 
@@ -597,7 +597,7 @@ QSP_BOOL qspApplyResult(QSPVariant *res)
     if (!varData) return QSP_FALSE;
 
     if (varData->ValsCount)
-        return qspCopyToNewVariant(res, varData->Values);
+        return qspCopyToNewVariant(varData->Values, res);
 
     qspInitVariant(res, QSP_TYPE_UNDEF);
     return QSP_TRUE;
@@ -1070,7 +1070,7 @@ INLINE int qspReserveVarItemIndex(QSPVarData *varData, QSPVariant index)
         if (*slot >= 0) return varData->Keys[*slot].Index;
     }
     /* The key points to a new array item */
-    if (!qspCopyToNewVariant(&keyVal, &index))
+    if (!qspCopyToNewVariant(&index, &keyVal))
         return -1;
     key = qspAddVarKey(varData, hash, varData->ValsCount);
     if (!key)
@@ -1082,7 +1082,7 @@ INLINE int qspReserveVarItemIndex(QSPVarData *varData, QSPVariant index)
     return key->Index;
 }
 
-INLINE QSP_BOOL qspResolveTarget(QSPResolvedTarget *resolved, QSPCachedTarget *target, QSP_BOOL toCreate)
+INLINE QSP_BOOL qspResolveTarget(QSPCachedTarget *target, QSP_BOOL toCreate, QSPResolvedTarget *res)
 {
     /* Init target fields no matter what mode we use */
     if (target->Path.Str && !target->Fields && !qspParseTargetFields(target)) return QSP_FALSE;
@@ -1090,39 +1090,39 @@ INLINE QSP_BOOL qspResolveTarget(QSPResolvedTarget *resolved, QSPCachedTarget *t
     {
         QSPField *fields = (QSPField *)qspAllocateMemory(target->FieldsCount * sizeof(QSPField));
         if (!fields) return QSP_FALSE;
-        resolved->Fields = fields;
+        res->Fields = fields;
     }
     else
-        resolved->Fields = target->Fields;
+        res->Fields = target->Fields;
 
     /* The index & field names have to be calculated first */
     switch (target->Index.Type)
     {
     case QSP_ARG_NONE: /* plain variable */
-        if (target->DynamicFields && !qspCalculateTargetFields(target, resolved->Fields, toCreate)) break;
-        if (!(resolved->VarData = qspVarData(target->NameIndex, toCreate))) break;
-        resolved->Index = qspNumVariant(0);
+        if (target->DynamicFields && !qspCalculateTargetFields(target, toCreate, res->Fields)) break;
+        if (!(res->VarData = qspVarData(target->NameIndex, toCreate))) break;
+        res->Index = qspNumVariant(0);
         return QSP_TRUE;
     case QSP_ARG_EMPTY: /* x[] means a new item */
-        if (target->DynamicFields && !qspCalculateTargetFields(target, resolved->Fields, toCreate)) break;
-        if (!(resolved->VarData = qspVarData(target->NameIndex, toCreate))) break;
-        resolved->Index = qspNumVariant(resolved->VarData->ValsCount);
+        if (target->DynamicFields && !qspCalculateTargetFields(target, toCreate, res->Fields)) break;
+        if (!(res->VarData = qspVarData(target->NameIndex, toCreate))) break;
+        res->Index = qspNumVariant(res->VarData->ValsCount);
         return QSP_TRUE;
     default: /* regular x[expr] */
-        if (!qspCalculateArgValue(&target->Index, &resolved->Index)) break;
-        if (target->DynamicFields && !qspCalculateTargetFields(target, resolved->Fields, toCreate))
+        if (!qspCalculateArgValue(&target->Index, &res->Index)) break;
+        if (target->DynamicFields && !qspCalculateTargetFields(target, toCreate, res->Fields))
         {
-            qspFreeVariant(&resolved->Index);
+            qspFreeVariant(&res->Index);
             break;
         }
-        if (!(resolved->VarData = qspVarData(target->NameIndex, toCreate)))
+        if (!(res->VarData = qspVarData(target->NameIndex, toCreate)))
         {
-            qspFreeVariant(&resolved->Index);
+            qspFreeVariant(&res->Index);
             break;
         }
         return QSP_TRUE;
     }
-    if (target->DynamicFields) qspReleaseMemory(resolved->Fields);
+    if (target->DynamicFields) qspReleaseMemory(res->Fields);
     return QSP_FALSE;
 }
 
@@ -1294,7 +1294,7 @@ int qspParseFieldsPath(QSPString *s, QSP_TINYINT varType, QSPField *fields, QSPS
     return count;
 }
 
-int qspGetFieldsFromPath(QSPTuple path, QSPField *fields, QSP_BOOL toIntern)
+int qspGetFieldsFromPath(QSPTuple path, QSP_BOOL toIntern, QSPField *fields)
 {
     /* Path items are the exact field names */
     int i;
@@ -1325,7 +1325,7 @@ QSP_BOOL qspGetVarFieldValueByArg(QSPVariant *arg, QSPVariant index, QSPTuple pa
     QSP_TINYINT varType;
     QSPVarData *varData = qspVarDataByArg(arg, QSP_FALSE, &varType);
     if (!varData) return QSP_FALSE;
-    count = qspGetFieldsFromPath(path, fields, QSP_FALSE);
+    count = qspGetFieldsFromPath(path, QSP_FALSE, fields);
     if (count < 0) return QSP_FALSE;
     arrIndex = qspGetVarItemIndex(varData, index);
     return qspGetVarItemFieldValue(varData, arrIndex, varType, fields, count, res);
@@ -1361,7 +1361,7 @@ INLINE void qspResetTargetValue(QSPCachedTarget *target)
     QSPResolvedTarget resolved;
     int arrIndex;
     /* Missing items have nothing to reset, so we don't create them */
-    if (!qspResolveTarget(&resolved, target, QSP_FALSE)) return;
+    if (!qspResolveTarget(target, QSP_FALSE, &resolved)) return;
     arrIndex = qspGetVarItemIndex(resolved.VarData, resolved.Index);
     if (arrIndex >= 0 && arrIndex < resolved.VarData->ValsCount)
     {
@@ -1414,7 +1414,7 @@ INLINE void qspSetVarItemValue(QSPVarData *varData, int valIndex, QSPVariant *va
     QSPVariant *item = qspReserveVarItem(varData, valIndex);
     if (!item) return;
     qspFreeVariant(item);
-    qspMoveToNewVariant(item, val);
+    qspMoveToNewVariant(val, item);
 }
 
 INLINE void qspSetVarItemFieldValue(QSPVarData *varData, int valIndex, QSPField *fields, int count, QSPVariant *val)
@@ -1425,7 +1425,7 @@ INLINE void qspSetVarItemFieldValue(QSPVarData *varData, int valIndex, QSPField 
     item = qspReserveTupleFieldValueByPath(item, fields, count);
     if (!item) return;
     qspFreeVariant(item);
-    qspMoveToNewVariant(item, val);
+    qspMoveToNewVariant(val, item);
 }
 
 INLINE void qspSetVarFieldValue(QSPVarData *varData, QSPVariant index, QSP_TINYINT varType, QSPField *fields, int count, QSPVariant *val, QSP_CHAR op)
@@ -1445,7 +1445,7 @@ INLINE void qspSetVarFieldValue(QSPVarData *varData, QSPVariant index, QSP_TINYI
         }
         qspFreeVariant(&oldVal);
         qspFreeVariant(val);
-        qspMoveToNewVariant(val, &res);
+        qspMoveToNewVariant(&res, val);
     }
     /* We create a new key only when the value can be assigned */
     if (!qspConvertVariantTo(val, varType))
@@ -1462,7 +1462,7 @@ INLINE void qspSetTargetValue(QSPCachedTarget *target, QSPVariant *val, QSP_CHAR
 {
     QSPResolvedTarget resolved;
     int arrIndex = -1;
-    if (!qspResolveTarget(&resolved, target, QSP_TRUE)) return;
+    if (!qspResolveTarget(target, QSP_TRUE, &resolved)) return;
     if (target->FieldsCount)
     {
         qspSetVarFieldValue(resolved.VarData, resolved.Index, target->VarType, resolved.Fields, target->FieldsCount, val, op);
@@ -1487,7 +1487,7 @@ INLINE void qspSetTargetValue(QSPCachedTarget *target, QSPVariant *val, QSP_CHAR
         }
         qspFreeVariant(&oldVal);
         qspFreeVariant(val);
-        qspMoveToNewVariant(val, &res);
+        qspMoveToNewVariant(&res, val);
     }
     /* We create a new key only when the value can be assigned */
     if (!qspConvertVariantTo(val, target->VarType))
@@ -1563,7 +1563,7 @@ INLINE void qspMoveTupleToArray(QSPVarData *dest, QSPTuple *src, int start, int 
     }
     /* Move tuple items */
     for (i = 0; i < count; ++i)
-        qspMoveToNewVariant(values + i, &field[i].Value);
+        qspMoveToNewVariant(&field[i].Value, values + i);
     dest->Values = values;
     dest->ValsCapacity = dest->ValsCount = count;
 }
@@ -1614,7 +1614,7 @@ INLINE void qspMoveArray(QSPVarData *dest, QSPVarData *src, int start, int count
     if (count == src->ValsCount)
     {
         /* Move everything */
-        qspMoveVarData(dest, src);
+        qspMoveVarData(src, dest);
         return;
     }
     /* Get key range of the moved items */
@@ -1695,7 +1695,7 @@ QSP_BOOL qspCopyArrayToTuple(QSPVarData *src, int start, int count, QSPTuple *re
     for (i = 0; i < count; ++i)
     {
         fields[i].NameIndex = 0;
-        if (!qspCopyToNewVariant(&fields[i].Value, src->Values + start + i))
+        if (!qspCopyToNewVariant(src->Values + start + i, &fields[i].Value))
         {
             qspFreeTupleFields(fields, i);
             free(fields);
@@ -1812,7 +1812,7 @@ INLINE void qspSortArray(QSPVarData *varData, QSP_TINYINT varType, QSP_BOOL isAs
     /* Reorder values */
     curValue = sortedValues;
     for (i = 0; i < valsCount; ++i, ++curValue)
-        qspMoveToNewVariant(curValue, valuePositions[i]);
+        qspMoveToNewVariant(valuePositions[i], curValue);
     free(valuePositions);
     free(varData->Values);
     varData->Values = sortedValues;
@@ -1924,7 +1924,7 @@ QSP_BOOL qspArrayMinMaxItemByArg(QSPVariant *arg, QSP_BOOL isMin, QSPVariant *re
         }
     }
     if (bestValue)
-        return qspCopyToNewVariant(res, bestValue);
+        return qspCopyToNewVariant(bestValue, res);
     *res = resultValue;
     return QSP_TRUE;
 }
@@ -2113,7 +2113,7 @@ void qspStatementSetVar(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_UNU
     if (!varData) return;
     if (count == 4)
     {
-        fieldsCount = qspGetFieldsFromPath(QSP_TUPLE(args[3]), fields, QSP_TRUE);
+        fieldsCount = qspGetFieldsFromPath(QSP_TUPLE(args[3]), QSP_TRUE, fields);
         if (fieldsCount < 0) return;
     }
     index = (count == 2 ? qspNumVariant(0) : args[2]);
@@ -2290,7 +2290,7 @@ void qspStatementKillVar(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_UN
             int fieldsCount = 0, arrIndex = qspGetVarItemIndex(varData, args[1]);
             if (count == 3)
             {
-                fieldsCount = qspGetFieldsFromPath(QSP_TUPLE(args[2]), fields, QSP_FALSE);
+                fieldsCount = qspGetFieldsFromPath(QSP_TUPLE(args[2]), QSP_FALSE, fields);
                 if (fieldsCount < 0) return;
             }
             if (!fieldsCount)

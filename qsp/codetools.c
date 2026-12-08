@@ -35,7 +35,6 @@ INLINE void qspFreeArgs(QSPCachedArg *args, int count);
 INLINE void qspFreeCachedStats(QSPCachedStat *stats, int count);
 INLINE QSP_CHAR *qspSkipQuotedString(QSPString s);
 INLINE QSP_BOOL qspIsContinuedLine(QSPString str);
-INLINE QSP_BOOL qspAppendLineToResult(int lineNum, QSPBufString *strBuf, QSPLineOfCode *line, QSP_TINYINT codeFlags);
 
 INLINE int qspStatStringCompare(const void *name, const void *compareTo)
 {
@@ -1161,18 +1160,9 @@ INLINE QSP_BOOL qspIsContinuedLine(QSPString str)
     return QSP_FALSE;
 }
 
-INLINE QSP_BOOL qspAppendLineToResult(int lineNum, QSPBufString *strBuf, QSPLineOfCode *line, QSP_TINYINT codeFlags)
-{
-    QSPString lineStr = qspBufStringToString(*strBuf);
-    /* Prepare the buffer to execution */
-    qspPrepareStringToExecution(&lineStr);
-    /* Transfer ownership of the buffer to QSPLineOfCode */
-    return qspInitLineOfCode(line, lineStr, lineNum, codeFlags);
-}
-
 QSP_BOOL qspPreprocessData(QSPString data, QSP_TINYINT flags, QSPCodeBlock **res)
 {
-    QSPString str;
+    QSPString str, lineStr;
     size_t newBufSize;
     QSPBufString combinedBuf;
     QSPLineOfCode *lines, *newLines;
@@ -1249,7 +1239,11 @@ QSP_BOOL qspPreprocessData(QSPString data, QSP_TINYINT flags, QSPCodeBlock **res
                         qspFreePrepLines(lines, linesCount);
                         return QSP_FALSE;
                     }
-                    if (!qspAppendLineToResult(lastLineNum, &combinedBuf, lines + linesCount, flags))
+                    lineStr = qspBufStringToString(combinedBuf);
+                    /* Prepare the buffer to execution */
+                    qspPrepareStringToExecution(&lineStr);
+                    /* Transfer ownership of the buffer to QSPLineOfCode */
+                    if (!qspInitLineOfCode(lines + linesCount, lineStr, lastLineNum, flags))
                     {
                         qspFreeBufString(&combinedBuf);
                         qspFreePrepLines(lines, linesCount);
@@ -1350,7 +1344,11 @@ QSP_BOOL qspPreprocessData(QSPString data, QSP_TINYINT flags, QSPCodeBlock **res
         qspFreePrepLines(lines, linesCount);
         return QSP_FALSE;
     }
-    if (!qspAppendLineToResult(lastLineNum, &combinedBuf, lines + linesCount, flags))
+    lineStr = qspBufStringToString(combinedBuf);
+    /* Prepare the buffer to execution */
+    qspPrepareStringToExecution(&lineStr);
+    /* Transfer ownership of the buffer to QSPLineOfCode */
+    if (!qspInitLineOfCode(lines + linesCount, lineStr, lastLineNum, flags))
     {
         qspFreeBufString(&combinedBuf);
         qspFreePrepLines(lines, linesCount);
@@ -1508,7 +1506,7 @@ QSP_BOOL qspParseTargetFields(QSPCachedTarget *target)
     return QSP_TRUE;
 }
 
-QSP_BOOL qspCalculateTargetFields(QSPCachedTarget *target, QSPField *fields, QSP_BOOL toIntern)
+QSP_BOOL qspCalculateTargetFields(QSPCachedTarget *target, QSP_BOOL toIntern, QSPField *fields)
 {
     QSPVariant name;
     QSPField *fieldsEnd;
@@ -1546,7 +1544,7 @@ QSP_BOOL qspCalculateArgValue(QSPCachedArg *arg, QSPVariant *res)
     case QSP_ARG_COMPILED:
         return qspCalculateValue(arg->Data.CompiledExp, arg->Data.CompiledExp->ItemsCount - 1, res);
     case QSP_ARG_LITERAL:
-        return qspCopyToNewVariant(res, &arg->Data.Value);
+        return qspCopyToNewVariant(&arg->Data.Value, res);
     case QSP_ARG_EXPRESSION:
         {
             /* The text is compiled on the first evaluation */

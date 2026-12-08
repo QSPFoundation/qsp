@@ -147,7 +147,7 @@
     void qspClearAllCodeBlocks(QSP_BOOL toInit);
     QSP_BOOL qspGetCachedCodeBlock(QSPString s, QSPCodeBlock **res);
     QSP_BOOL qspParseTargetFields(QSPCachedTarget *target);
-    QSP_BOOL qspCalculateTargetFields(QSPCachedTarget *target, QSPField *fields, QSP_BOOL toIntern);
+    QSP_BOOL qspCalculateTargetFields(QSPCachedTarget *target, QSP_BOOL toIntern, QSPField *fields);
     QSP_BOOL qspCalculateArgValue(QSPCachedArg *arg, QSPVariant *res);
 
     INLINE QSP_BOOL qspNewCodeBlock(QSPLineOfCode *lines, int linesCount, QSP_TINYINT flags, QSPCodeBlock **res)

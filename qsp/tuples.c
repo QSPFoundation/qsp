@@ -118,7 +118,7 @@ QSP_BOOL qspMoveValuesToTuple(QSPVariant *values, int count, QSPTuple *res)
     for (newItem = tuple.Fields; count > 0; --count, ++values, ++newItem)
     {
         newItem->NameIndex = 0;
-        qspMoveToNewVariant(&newItem->Value, values);
+        qspMoveToNewVariant(values, &newItem->Value);
     }
     *res = tuple;
     return QSP_TRUE;
@@ -142,7 +142,7 @@ QSP_BOOL qspCopyToNewTuple(QSPTuple tuple, QSPTuple *res)
     for (i = 0; i < count; ++i)
     {
         fields[i].NameIndex = tuple.Fields[i].NameIndex;
-        if (!qspCopyToNewVariant(&fields[i].Value, &tuple.Fields[i].Value))
+        if (!qspCopyToNewVariant(&tuple.Fields[i].Value, &fields[i].Value))
         {
             qspFreeTupleFields(fields, i);
             free(fields);
@@ -162,7 +162,7 @@ QSP_BOOL qspMoveFieldsToTuple(QSPField *fields, int count, QSPTuple *res)
     for (newItem = tuple.Fields; count > 0; --count, ++fields, ++newItem)
     {
         newItem->NameIndex = fields->NameIndex;
-        qspMoveToNewVariant(&newItem->Value, &fields->Value);
+        qspMoveToNewVariant(&fields->Value, &newItem->Value);
     }
     *res = tuple;
     return QSP_TRUE;
@@ -182,7 +182,7 @@ QSP_BOOL qspAppendValueToTuple(QSPTuple *tuple, QSPVariant *value, QSPTuple *res
     }
     item = result.Fields + tuple->FieldsCount;
     item->NameIndex = 0;
-    qspMoveToNewVariant(&item->Value, value);
+    qspMoveToNewVariant(value, &item->Value);
     *tuple = qspNullTuple;
     *res = result;
     return QSP_TRUE;
@@ -202,7 +202,7 @@ QSP_BOOL qspPrependValueToTuple(QSPTuple *tuple, QSPVariant *value, QSPTuple *re
     }
     item = result.Fields;
     item->NameIndex = 0;
-    qspMoveToNewVariant(&item->Value, value);
+    qspMoveToNewVariant(value, &item->Value);
     *tuple = qspNullTuple;
     *res = result;
     return QSP_TRUE;
