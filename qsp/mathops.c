@@ -1302,10 +1302,11 @@ INLINE QSP_BOOL qspCalculateDynamicFieldValue(QSPMathExp *expression, QSPMathCom
 INLINE QSP_BOOL qspCalculateDynamicInlineFieldValue(QSPMathExp *expression, QSPMathCompiledOp *item, int *argIndices, QSPVariant *res)
 {
     QSPField *fields;
-    QSPMathCompiledOp *baseItem = expression->CompItems + argIndices[0];
+    QSPMathCompiledOp *baseItem;
     QSPTuple names = QSP_TUPLE(expression->Values[item->ValueIndex]);
     fields = (QSPField *)qspAllocateMemory(names.FieldsCount * sizeof(QSPField));
     if (!fields) return QSP_FALSE;
+    baseItem = expression->CompItems + argIndices[0];
     switch (baseItem->OpCode)
     {
     case QSP_OP_INLINEFIRSTARRITEM:

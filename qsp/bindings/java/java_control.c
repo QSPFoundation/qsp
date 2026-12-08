@@ -534,7 +534,11 @@ JNIEXPORT jobjectArray JNICALL Java_com_libqsp_jni_QSPLib_getObjects(JNIEnv *env
     }
     for (i = 0; i < qspCurObjsCount; ++i)
     {
-        if (!qspGetObjectInfoByIndex(i, &obj)) break;
+        if (!qspGetObjectInfoByIndex(i, &obj))
+        {
+            (*env)->DeleteLocalRef(env, res);
+            return 0;
+        }
         item = qspToJavaObjectItem(env, obj.Name, obj.Title, obj.Image);
         if (!item)
         {
@@ -866,12 +870,11 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_loadGameWorldFromFD(JNIEnv
     return res;
 }
 /* Including a game file from FileDescriptor */
-JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromFD(JNIEnv *env, jobject api, jstring file, jint fileDescriptor)
+JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromFD(JNIEnv *env, jobject api, jint fileDescriptor)
 {
     FILE *f;
     int nativeFd;
     QSP_BOOL res;
-    QSPString fileName;
     if (fileDescriptor < 0) return QSP_FALSE;
     nativeFd = dup(fileDescriptor);
     if (nativeFd < 0) return QSP_FALSE;
@@ -881,13 +884,7 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromFD(JNI
         return QSP_FALSE;
     }
     qspPrepareExecution(QSP_FALSE);
-    if (!qspFromJavaString(env, file, &fileName))
-    {
-        fclose(f);
-        return QSP_FALSE;
-    }
-    res = qspIncludeQuestFromFILE(fileName, f);
-    qspFreeString(&fileName);
+    res = qspIncludeQuestFromFILE(f);
     fclose(f);
     return res;
 }
@@ -944,39 +941,40 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_loadGameWorldFromData(JNIE
     jint dataSize;
     jbyte *arrayData;
     qspPrepareExecution(QSP_FALSE);
-    dataSize = (*env)->GetArrayLength(env, data);
     arrayData = (*env)->GetByteArrayElements(env, data, 0);
     if (!arrayData)
     {
         qspSetError(QSP_ERR_MEMORY);
         return QSP_FALSE;
     }
+    dataSize = (*env)->GetArrayLength(env, data);
     res = qspOpenGame(arrayData, dataSize);
     (*env)->ReleaseByteArrayElements(env, data, arrayData, JNI_ABORT);
     return res;
 }
 /* Include a game file from data */
-JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromData(JNIEnv *env, jobject api, jstring file, jbyteArray data)
+JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromData(JNIEnv *env, jobject api, jbyteArray data)
 {
     QSP_BOOL res;
     jint dataSize;
     jbyte *arrayData;
-    QSPString fileName;
     qspPrepareExecution(QSP_FALSE);
-    if (!qspFromJavaString(env, file, &fileName))
-        return QSP_FALSE;
-    dataSize = (*env)->GetArrayLength(env, data);
     arrayData = (*env)->GetByteArrayElements(env, data, 0);
     if (!arrayData)
     {
         qspSetError(QSP_ERR_MEMORY);
-        qspFreeString(&fileName);
         return QSP_FALSE;
     }
-    res = qspIncludeGame(fileName, arrayData, dataSize);
-    qspFreeString(&fileName);
+    dataSize = (*env)->GetArrayLength(env, data);
+    res = qspIncludeGame(arrayData, dataSize);
     (*env)->ReleaseByteArrayElements(env, data, arrayData, JNI_ABORT);
     return res;
+}
+/* Remove game data included by the host */
+JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_removeIncludedGameWorld(JNIEnv *env, jobject api)
+{
+    qspPrepareExecution(QSP_FALSE);
+    qspRemoveIncludedGames(-1, -1);
 }
 /* Save game state to a buffer */
 JNIEXPORT jbyteArray JNICALL Java_com_libqsp_jni_QSPLib_saveGameAsData(JNIEnv *env, jobject api, jboolean toRefreshUI)
@@ -1038,13 +1036,13 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_openSavedGameFromData(JNIE
     jint dataSize;
     jbyte *arrayData;
     qspPrepareExecution(QSP_FALSE);
-    dataSize = (*env)->GetArrayLength(env, data);
     arrayData = (*env)->GetByteArrayElements(env, data, 0);
     if (!arrayData)
     {
         qspSetError(QSP_ERR_MEMORY);
         return JNI_FALSE;
     }
+    dataSize = (*env)->GetArrayLength(env, data);
     res = qspOpenGameStatus(arrayData, dataSize);
     (*env)->ReleaseByteArrayElements(env, data, arrayData, JNI_ABORT);
     if (!res) return JNI_FALSE;

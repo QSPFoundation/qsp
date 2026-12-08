@@ -27,11 +27,12 @@ static int qspArgsNameIndex = 0;
 static int qspResultNameIndex = 0;
 
 /* Local variables */
-static QSPVar *qspLocalVars = 0; /* all local variables */
-static int qspLocalVarsCount = 0;
-static int qspLocalVarsCapacity = 0;
-static int qspLocalScopeBase = 0; /* defines the current local scope (index in qspLocalVars) */
-static int qspLocalVarsBase = 0; /* local variables below it are hidden from the running code */
+QSPVar *qspLocalVars = 0; /* all local variables */
+int qspLocalVarsCount = 0;
+int qspLocalVarsCapacity = 0;
+int qspLocalScopeBase = 0; /* defines the current local scope (index in qspLocalVars) */
+int qspLocalVarsBase = 0; /* local variables below it are hidden from the running code */
+int qspLocalVarsGeneration = 0; /* current generation */
 
 QSP_TINYINT qspSpecToBaseTypeTable[128];
 
@@ -148,12 +149,13 @@ void qspInitVars(void)
     qspLocalVars = (QSPVar *)malloc(qspLocalVarsCapacity * sizeof(QSPVar));
     qspLocalScopeBase = 0;
     qspLocalVarsBase = 0;
+    qspLocalVarsGeneration = 0;
 }
 
 void qspTerminateVars(void)
 {
     /* Remove all variables & free the buffers */
-    qspReleaseLocalVars(0);
+    qspClearLocalVars();
     qspClearGlobalVars();
     free(qspGlobalVars);
     free(qspLocalVars);
@@ -199,9 +201,10 @@ void qspClearGlobalVars(void)
 
 void qspClearLocalVars(void)
 {
-    /* Remove local variables the code can access */
-    qspReleaseLocalVars(qspLocalVarsBase);
-    qspLocalScopeBase = qspLocalVarsBase;
+    qspReleaseLocalVars(0);
+    qspLocalScopeBase = 0;
+    qspLocalVarsBase = 0;
+    ++qspLocalVarsGeneration;
 }
 
 void qspClearAllVars(QSP_BOOL toInit)
@@ -427,6 +430,13 @@ void qspReleaseLocalScope(int oldLocalScopeBase)
     qspLocalScopeBase = oldLocalScopeBase;
 }
 
+void qspRestoreLocalScope(int oldLocalVarsCount, int oldLocalScopeBase, int oldLocalVarsBase)
+{
+    qspReleaseLocalVars(oldLocalVarsCount);
+    qspLocalScopeBase = oldLocalScopeBase;
+    qspLocalVarsBase = oldLocalVarsBase;
+}
+
 INLINE QSPVar *qspAddLocalVar(int nameIndex)
 {
     /* Check if the variable already exists in the current scope */
@@ -583,9 +593,9 @@ QSP_BOOL qspSetArgs(QSPVariant *args, int count)
     QSPVarData newData, *varData;
     QSPVar *var = qspAddGlobalVar(qspArgsNameIndex);
     if (!var) return QSP_FALSE;
-    varData = qspGetVarData(var);
     qspInitVarData(&newData);
     if (!qspFillVarValues(&newData, args, count, QSP_FALSE)) return QSP_FALSE;
+    varData = qspGetVarData(var);
     qspEmptyVarData(varData);
     qspMoveVarData(&newData, varData);
     return QSP_TRUE;
@@ -614,12 +624,6 @@ void qspRestoreHiddenLocalVars(int oldLocalVarsBase)
 {
     /* Local scopes should be released already */
     qspLocalVarsBase = oldLocalVarsBase;
-}
-
-void qspClearHiddenLocalVars(int oldLocalVarsBase)
-{
-    qspLocalVarsBase = oldLocalVarsBase;
-    qspClearLocalVars();
 }
 
 INLINE QSPVar *qspVarReference(int nameIndex, QSP_BOOL toCreate)
@@ -1617,15 +1621,15 @@ INLINE void qspMoveArray(QSPVarData *dest, QSPVarData *src, int start, int count
         qspMoveVarData(src, dest);
         return;
     }
-    /* Get key range of the moved items */
-    keyIndex = qspGetVarKeyLowerBound(src, start);
-    keysCount = qspGetVarKeyLowerBound(src, start + count) - keyIndex;
     values = (QSPVariant *)malloc(count * sizeof(QSPVariant));
     if (!values)
     {
         qspSetError(QSP_ERR_MEMORY);
         return;
     }
+    /* Get key range of the moved items */
+    keyIndex = qspGetVarKeyLowerBound(src, start);
+    keysCount = qspGetVarKeyLowerBound(src, start + count) - keyIndex;
     if (keysCount > 0)
     {
         if (keysCount == src->KeysCount)

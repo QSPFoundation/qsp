@@ -47,6 +47,7 @@ void qspWasmHostVersion(const QSP_CHAR *param, int bytes, QSP_CHAR *buffer, int 
 void qspInitCallbacks(void)
 {
     qspIsInCallback = QSP_FALSE;
+    qspRequestedIncFile = qspNullString;
 }
 
 void qspCallDebug(QSPString str)
@@ -115,6 +116,7 @@ void qspCallIncludeGame(QSPString file)
 {
     QSPCallState state;
     qspPrepareCallback(&state, QSP_FALSE);
+    qspRequestedIncFile = file;
     qspWasmHostIncludeGame(file.Str, QSP_WASM_STRBYTES(file));
     qspFinalizeCallback(&state, QSP_FALSE);
 }

@@ -9,17 +9,23 @@
 #include "callbacks.h"
 #include "errors.h"
 #include "locations.h"
-#include "names.h"
+#include "variables.h"
 
 QSP_CALLBACK qspCallbacks[QSP_CALL_DUMMY];
 QSP_BOOL qspIsInCallback = QSP_FALSE;
+QSPString qspRequestedIncFile;
 
 void qspPrepareCallback(QSPCallState *state, QSP_BOOL toRefreshUI)
 {
     state->LocationState = qspLocationState;
-    state->NamesGeneration = qspNamesGeneration;
+    state->LocalVarsGeneration = qspLocalVarsGeneration;
+    state->LocalVarsCount = qspLocalVarsCount;
+    state->LocalScopeBase = qspLocalScopeBase;
+    state->LocalVarsBase = qspLocalVarsBase;
+    state->RequestedIncFile = qspRequestedIncFile;
     state->IsInCallback = qspIsInCallback;
     /* Switch to the callback mode */
+    qspRequestedIncFile = qspNullString;
     qspIsInCallback = QSP_TRUE;
 
     if (toRefreshUI) qspCallRefreshInt(QSP_TRUE);
@@ -28,14 +34,19 @@ void qspPrepareCallback(QSPCallState *state, QSP_BOOL toRefreshUI)
 QSP_BOOL qspFinalizeCallback(QSPCallState *state, QSP_BOOL toResetLocationState)
 {
     /* Restore the previous mode */
+    qspRequestedIncFile = state->RequestedIncFile;
     qspIsInCallback = state->IsInCallback;
 
     if (qspLocationState != state->LocationState)
     {
         if (toResetLocationState)
         {
-            if (qspNamesGeneration == state->NamesGeneration) /* don't execute code with outdated names */
+            if (qspLocalVarsGeneration == state->LocalVarsGeneration)
+            {
+                /* Continue execution if local variables weren't reset */
+                qspRestoreLocalScope(state->LocalVarsCount, state->LocalScopeBase, state->LocalVarsBase);
                 qspLocationState = state->LocationState;
+            }
             qspResetError(QSP_FALSE);
         }
         return QSP_FALSE;

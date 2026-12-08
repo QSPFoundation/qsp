@@ -13,12 +13,17 @@
     typedef struct
     {
         int LocationState;
-        int NamesGeneration;
+        int LocalVarsGeneration;
+        int LocalVarsCount;
+        int LocalScopeBase;
+        int LocalVarsBase;
+        QSPString RequestedIncFile;
         QSP_BOOL IsInCallback;
     } QSPCallState;
 
     extern QSP_CALLBACK qspCallbacks[QSP_CALL_DUMMY];
     extern QSP_BOOL qspIsInCallback;
+    extern QSPString qspRequestedIncFile;
 
     /* External functions */
     void qspPrepareCallback(QSPCallState *state, QSP_BOOL toRefreshUI);

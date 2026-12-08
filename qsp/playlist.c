@@ -158,10 +158,11 @@ void qspRefreshPlayList(void)
 {
     QSPPlayListFile *files;
     QSP_BOOL isPlaying;
-    int i, count, oldLocationState = qspLocationState;
+    int i, count, oldLocationState;
     /* Copy files, the host can change the playlist */
     count = qspCopyPlayListFiles(&files);
     if (count < 0) return;
+    oldLocationState = qspLocationState;
     for (i = 0; i < count; ++i)
     {
         isPlaying = qspCallIsPlayingFile(files[i].Name);

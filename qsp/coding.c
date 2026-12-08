@@ -194,7 +194,7 @@ INLINE unsigned char qspReverseConvertUC(unsigned short ch, const unsigned short
 
 INLINE int qspStringToFileData(QSPString s, QSP_BOOL isUCS2, void *buf, int bufSize)
 {
-    QSP_CHAR *origBuf = s.Str;
+    QSP_CHAR *origBuf;
     int dataSize, len = qspStrLen(s);
     size_t size = (size_t)len * (isUCS2 ? 2 : 1);
     if (size > QSP_MAX_ITEMS(unsigned char))
@@ -205,6 +205,7 @@ INLINE int qspStringToFileData(QSPString s, QSP_BOOL isUCS2, void *buf, int bufS
     dataSize = (int)size;
     if (dataSize > bufSize)
         return dataSize;
+    origBuf = s.Str;
     if (isUCS2)
     {
         unsigned short *ptr = (unsigned short *)buf;
@@ -354,15 +355,16 @@ INLINE QSP_BOOL qspDecodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res)
 INLINE int qspSplitFileText(QSPString text, QSPString **res)
 {
     QSPString *ret, *newRet;
+    QSP_CHAR *delimPos;
     size_t newBufSize;
     int count = 0, bufSize = 8;
-    QSP_CHAR *delimPos = qspStrStr(text, QSP_STATIC_STR(QSP_STRSDELIM));
     ret = (QSPString *)malloc(bufSize * sizeof(QSPString));
     if (!ret)
     {
         qspSetError(QSP_ERR_MEMORY);
         return -1;
     }
+    delimPos = qspStrStr(text, QSP_STATIC_STR(QSP_STRSDELIM));
     while (delimPos)
     {
         if (count >= bufSize)

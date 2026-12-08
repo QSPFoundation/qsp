@@ -15,7 +15,7 @@ static int qspNamesStaticCount = 0; /* never released: the empty name & register
 static int qspNamesCapacity = 0; /* has to be a power of 2 */
 static int *qspNamesSlots = 0; /* hash table by names, QSP_SLOTSCOUNT(qspNamesCapacity) slots */
 static int qspNamesFreeIndex = 1; /* search for a free entry starts here */
-int qspNamesGeneration = 0; /* current generation */
+static int qspNamesGeneration = 0; /* current generation */
 
 INLINE int *qspGetNameSlot(QSPString name, unsigned int nameHash);
 INLINE int *qspGetEmptyNameSlot(unsigned int nameHash);

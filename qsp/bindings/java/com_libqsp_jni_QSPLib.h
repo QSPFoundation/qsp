@@ -290,18 +290,26 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_loadGameWorldFromFD
 /*
  * Class:     com_libqsp_jni_QSPLib
  * Method:    includeGameWorldFromData
- * Signature: (Ljava/lang/String;[B)Z
+ * Signature: ([B)Z
  */
 JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromData
-  (JNIEnv *, jobject, jstring, jbyteArray);
+  (JNIEnv *, jobject, jbyteArray);
 
 /*
  * Class:     com_libqsp_jni_QSPLib
  * Method:    includeGameWorldFromFD
- * Signature: (Ljava/lang/String;I)Z
+ * Signature: (I)Z
  */
 JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromFD
-  (JNIEnv *, jobject, jstring, jint);
+  (JNIEnv *, jobject, jint);
+
+/*
+ * Class:     com_libqsp_jni_QSPLib
+ * Method:    removeIncludedGameWorld
+ * Signature: ()V
+ */
+JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_removeIncludedGameWorld
+  (JNIEnv *, jobject);
 
 /*
  * Class:     com_libqsp_jni_QSPLib

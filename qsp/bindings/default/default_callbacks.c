@@ -21,6 +21,7 @@ void qspInitCallbacks(void)
 {
     int i;
     qspIsInCallback = QSP_FALSE;
+    qspRequestedIncFile = qspNullString;
     for (i = 0; i < QSP_CALL_DUMMY; ++i)
         qspCallbacks[i] = 0;
 }
@@ -120,6 +121,7 @@ void qspCallIncludeGame(QSPString file)
     {
         QSPCallState state;
         qspPrepareCallback(&state, QSP_FALSE);
+        qspRequestedIncFile = file;
         qspCallbacks[QSP_CALL_INCLUDEGAME](file);
         qspFinalizeCallback(&state, QSP_FALSE);
     }

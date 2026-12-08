@@ -1066,10 +1066,11 @@ INLINE void qspStatementRefInt(QSPVariant *QSP_UNUSED(args), QSP_TINYINT QSP_UNU
 
 INLINE void qspStatementView(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_UNUSED(extArg))
 {
-    int oldLocationState = qspLocationState;
+    int oldLocationState;
     if (count && qspIsAnyString(QSP_STR(args[0])))
     {
         if (!qspUpdateText(&qspViewPath, QSP_STR(args[0]))) return;
+        oldLocationState = qspLocationState;
         qspCallShowPicture(qspViewPath);
         if (qspLocationState != oldLocationState) return;
         qspSetWindowState(QSP_WIN_VIEW, QSP_TRUE);
@@ -1078,6 +1079,7 @@ INLINE void qspStatementView(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QS
     else
     {
         qspClearText(&qspViewPath);
+        oldLocationState = qspLocationState;
         qspCallShowPicture(qspNullString);
         if (qspLocationState != oldLocationState) return;
         qspSetWindowState(QSP_WIN_VIEW, QSP_FALSE);

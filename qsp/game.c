@@ -96,7 +96,7 @@ void qspClearAllIncludes(QSP_BOOL toInit)
         int i;
         for (i = 0; i < qspCurIncFilesCount; ++i)
             qspFreeString(qspCurIncFiles + i);
-        qspTruncateWorld(qspMainLocsCount);
+        qspRemoveIncludedGames(0, qspCurIncFilesCount - 1);
     }
     qspCurIncFilesCount = 0;
 }
@@ -159,7 +159,7 @@ INLINE void qspRemoveIncFile(QSPString file)
     if (fileIndex >= 0)
     {
         int i;
-        qspRemoveIncFileLocations(fileIndex);
+        qspRemoveIncludedGames(fileIndex, fileIndex);
         qspFreeString(qspCurIncFiles + fileIndex);
         --qspCurIncFilesCount;
         memmove(qspCurIncFiles + fileIndex, qspCurIncFiles + fileIndex + 1, (qspCurIncFilesCount - fileIndex) * sizeof(QSPString));
@@ -327,24 +327,13 @@ QSP_BOOL qspOpenGame(void *data, int dataSize)
     return QSP_TRUE;
 }
 
-QSP_BOOL qspIncludeGame(QSPString file, void *data, int dataSize)
+QSP_BOOL qspIncludeGame(void *data, int dataSize)
 {
     QSPFileStrs fileStrs;
-    int fileIndex, oldLocsCount;
+    int oldLocsCount;
     if (!qspMainLocsCount)
     {
         qspSetError(QSP_ERR_GAMENOTLOADED);
-        return QSP_FALSE;
-    }
-    if (!qspIsAnyString(file))
-    {
-        qspSetError(QSP_ERR_CANTINCFILE);
-        return QSP_FALSE;
-    }
-    fileIndex = qspSearchIncFile(file);
-    if (fileIndex < 0 && qspCurIncFilesCount == QSP_MAXINCFILES)
-    {
-        qspSetError(QSP_ERR_CANTINCFILE);
         return QSP_FALSE;
     }
     if (!qspPrepareGameData(data, dataSize, &fileStrs))
@@ -357,18 +346,9 @@ QSP_BOOL qspIncludeGame(QSPString file, void *data, int dataSize)
         return QSP_FALSE;
     }
     qspFreeFileStrs(&fileStrs);
-    if (qspLocsCount > oldLocsCount)
+    if (!qspIsEmpty(qspRequestedIncFile))
     {
-        int i;
-        if (fileIndex < 0)
-        {
-            if (!qspCopyToNewText(file, qspCurIncFiles + qspCurIncFilesCount))
-            {
-                qspTruncateWorld(oldLocsCount);
-                return QSP_FALSE;
-            }
-            fileIndex = qspCurIncFilesCount++;
-        }
+        int i, fileIndex = qspSearchIncFile(qspRequestedIncFile);
         /* Added locations are always at the end */
         for (i = oldLocsCount; i < qspLocsCount; ++i)
             qspLocs[i]->FileIndex = fileIndex;
@@ -384,7 +364,6 @@ INLINE QSP_BOOL qspAppendGameStatus(QSPBufFileStrs *fileStrs, QSP_BIGINT msecsCo
     QSPVar *var;
     QSPVarData *varData;
     int i, j, varsCount;
-    locName = (qspCurLoc ? qspCurLoc->Name : qspNullString);
     if (!qspAppendRawStrVal(fileStrs, QSP_STATIC_STR(QSP_SAVEDGAMEID)))
         return QSP_FALSE;
     if (!qspAppendRawStrVal(fileStrs, QSP_STATIC_STR(QSP_VER)))
@@ -405,6 +384,7 @@ INLINE QSP_BOOL qspAppendGameStatus(QSPBufFileStrs *fileStrs, QSP_BIGINT msecsCo
         return QSP_FALSE;
     if (!qspAppendStrVal(fileStrs, qspBufStringToString(qspCurVars)))
         return QSP_FALSE;
+    locName = (qspCurLoc ? qspCurLoc->Name : qspNullString);
     if (!qspAppendStrVal(fileStrs, locName))
         return QSP_FALSE;
     if (!qspAppendIntVal(fileStrs, qspCurWindowsDisplayState))

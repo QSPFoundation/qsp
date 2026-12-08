@@ -126,17 +126,17 @@ void qspTruncateWorld(int locsCount)
     qspRebuildLocsSlots(); /* drops the slots of the removed locations */
 }
 
-void qspRemoveIncFileLocations(int fileIndex)
+void qspRemoveIncludedGames(int minFileIndex, int maxFileIndex)
 {
-    int i, locsCount;
-    if (fileIndex < 0) return;
-    if (qspCurLoc && qspCurLoc->FileIndex == fileIndex)
-        qspUpdateLocation(&qspCurLoc, 0); /* the current location has to be valid */
-    locsCount = qspMainLocsCount;
-    for (i = qspMainLocsCount; i < qspLocsCount; ++i)
+    int i, locsCount = qspMainLocsCount;
+    for (i = locsCount; i < qspLocsCount; ++i)
     {
-        if (qspLocs[i]->FileIndex == fileIndex)
+        if (qspLocs[i]->FileIndex >= minFileIndex && qspLocs[i]->FileIndex <= maxFileIndex)
+        {
+            if (qspLocs[i] == qspCurLoc)
+                qspUpdateLocation(&qspCurLoc, 0); /* the current location has to be valid */
             qspReleaseLocation(qspLocs[i]);
+        }
         else
         {
             /* Re-insert location that doesn't belong to the specified file */
@@ -407,18 +407,14 @@ void qspExecLocByVarNameWithArgs(QSPString name, QSPVariant *args, QSP_TINYINT a
     while (1)
     {
         /* The variable might be updated during the previous code execution */
-        if (!qspFindVarDataByName(name, &varData)) break;
+        if (!qspFindVarDataByName(name, &varData)) return;
         if (!varData) break;
         if (ind >= varData->ValsCount) break;
         if (!QSP_ISSTR(varData->Values[ind].Type)) break;
         locName = QSP_STR(varData->Values[ind]);
         if (!qspIsAnyString(locName)) break;
         qspExecLocByNameWithArgs(locName, args, argsCount, QSP_FALSE, 0);
-        if (qspLocationState != oldLocationState)
-        {
-            qspClearHiddenLocalVars(oldLocalVarsBase);
-            return;
-        }
+        if (qspLocationState != oldLocationState) return;
         ++ind;
     }
     qspRestoreHiddenLocalVars(oldLocalVarsBase);
