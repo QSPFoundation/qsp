@@ -575,3 +575,21 @@ $res = $arr[1,3]
         SORTARR('$a')
 @run
 @expect-error TYPEMISMATCH (location 'test', line 7, local 0, action -1) SORTARR('$a')
+
+// ------------------------------------------------------------
+// Not in qsp-wasm-engine: an index the array can't hold
+// The number of the items is limited to INT_MAX, so the index INT_MAX & bigger fail before any allocation
+
+@test an index of INT_MAX fails with MEMORY and leaves the array empty
+@src
+a[2147483647] = 1
+@run
+@expect-error MEMORY (location 'test', line 1, local 0, action -1) A[2147483647] = 1
+@expect arrsize('a') => 0
+
+@test an index above INT_MAX fails with MEMORY
+@src
+a[5000000000] = 1
+@run
+@expect-error MEMORY (location 'test', line 1, local 0, action -1) A[5000000000] = 1
+@expect arrsize('a') => 0
