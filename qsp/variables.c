@@ -1434,18 +1434,18 @@ INLINE void qspSetVarFieldValue(QSPVarData *varData, QSPVariant index, QSP_TINYI
     if (op != QSP_EQUAL_CHAR)
     {
         /* Replace the value with its combination with the current value */
-        QSPVariant oldVal, res;
+        QSPVariant oldVal, combinedVal;
         arrIndex = qspGetVarItemIndex(varData, index);
         if (!qspGetVarItemFieldValue(varData, arrIndex, varType, fields, count, &oldVal))
             return;
-        if (!qspAutoConvertCombine(&oldVal, val, op, &res))
+        if (!qspAutoConvertCombine(&oldVal, val, op, &combinedVal))
         {
             qspFreeVariant(&oldVal);
             return;
         }
         qspFreeVariant(&oldVal);
         qspFreeVariant(val);
-        qspMoveToNewVariant(&res, val);
+        qspMoveToNewVariant(&combinedVal, val);
     }
     /* We create a new key only when the value can be assigned */
     if (!qspConvertVariantTo(val, varType))
@@ -1472,14 +1472,14 @@ INLINE void qspSetTargetValue(QSPCachedTarget *target, QSPVariant *val, QSP_CHAR
     if (op != QSP_EQUAL_CHAR)
     {
         /* Replace the value with its combination with the current value */
-        QSPVariant oldVal, res;
+        QSPVariant oldVal, combinedVal;
         arrIndex = qspGetVarItemIndex(resolved.VarData, resolved.Index);
         if (!qspGetVarItemValue(resolved.VarData, arrIndex, target->VarType, &oldVal))
         {
             qspFreeResolvedTarget(&resolved, target);
             return;
         }
-        if (!qspAutoConvertCombine(&oldVal, val, op, &res))
+        if (!qspAutoConvertCombine(&oldVal, val, op, &combinedVal))
         {
             qspFreeVariant(&oldVal);
             qspFreeResolvedTarget(&resolved, target);
@@ -1487,7 +1487,7 @@ INLINE void qspSetTargetValue(QSPCachedTarget *target, QSPVariant *val, QSP_CHAR
         }
         qspFreeVariant(&oldVal);
         qspFreeVariant(val);
-        qspMoveToNewVariant(&res, val);
+        qspMoveToNewVariant(&combinedVal, val);
     }
     /* We create a new key only when the value can be assigned */
     if (!qspConvertVariantTo(val, target->VarType))
