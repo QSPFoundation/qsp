@@ -12,11 +12,7 @@ QSPMemoryChunk *qspCurAllocChunk = 0;
 QSP_BOOL qspInitStackAllocator(void)
 {
     qspCurAllocChunk = qspAllocateMemChunk();
-    if (!qspCurAllocChunk)
-    {
-        qspSetError(QSP_ERR_MEMORY);
-        return QSP_FALSE;
-    }
+    if (!qspCurAllocChunk) return QSP_FALSE;
     return QSP_TRUE;
 }
 
