@@ -43,7 +43,7 @@
     extern int qspCurCallDepth;
 
     /* External functions */
-    void qspInitWorld(void);
+    QSP_BOOL qspInitWorld(void);
     void qspTerminateWorld(void);
     void qspTruncateWorld(int locsCount);
     void qspRemoveIncludedGames(int minFileIndex, int maxFileIndex);

@@ -1061,46 +1061,47 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_restartGame(JNIEnv *env, j
 }
 /* ------------------------------------------------------------ */
 /* Initialization of the engine */
-JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject api, jint seed)
+JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject api, jint seed)
 {
     jclass clazz;
 
-    qspInitRuntime((unsigned int)seed);
+    if (!qspInitRuntime((unsigned int)seed))
+        return JNI_FALSE;
 
     /* Get JVM references */
     (*env)->GetJavaVM(env, &qspJvm);
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspApiClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspApiClass) return;
+    if (!qspApiClass) return JNI_FALSE;
     qspApiObject = (jobject)(*env)->NewGlobalRef(env, api);
-    if (!qspApiObject) return;
+    if (!qspApiObject) return JNI_FALSE;
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$ListItem");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspListItemClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspListItemClass) return;
+    if (!qspListItemClass) return JNI_FALSE;
     qspListItemNameField = (*env)->GetFieldID(env, qspListItemClass, "name", "Ljava/lang/String;");
     qspListItemImageField = (*env)->GetFieldID(env, qspListItemClass, "image", "Ljava/lang/String;");
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$ObjectItem");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspObjectItemClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspObjectItemClass) return;
+    if (!qspObjectItemClass) return JNI_FALSE;
     qspObjectItemNameField = (*env)->GetFieldID(env, qspObjectItemClass, "name", "Ljava/lang/String;");
     qspObjectItemTitleField = (*env)->GetFieldID(env, qspObjectItemClass, "title", "Ljava/lang/String;");
     qspObjectItemImageField = (*env)->GetFieldID(env, qspObjectItemClass, "image", "Ljava/lang/String;");
 
     clazz = (*env)->FindClass(env, "java/lang/String");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspStringClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspStringClass) return;
+    if (!qspStringClass) return JNI_FALSE;
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$Variant");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspVariantClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspVariantClass) return;
+    if (!qspVariantClass) return JNI_FALSE;
     qspVariantTypeField = (*env)->GetFieldID(env, qspVariantClass, "type", "I");
     qspVariantNumField = (*env)->GetFieldID(env, qspVariantClass, "num", "J");
     qspVariantStrField = (*env)->GetFieldID(env, qspVariantClass, "str", "Ljava/lang/String;");
@@ -1108,21 +1109,21 @@ JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject api,
     qspVariantNamesField = (*env)->GetFieldID(env, qspVariantClass, "names", "[Ljava/lang/String;");
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$VarItem");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspVarItemClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspVarItemClass) return;
+    if (!qspVarItemClass) return JNI_FALSE;
     qspVarItemValueField = (*env)->GetFieldID(env, qspVarItemClass, "value", "Lcom/libqsp/jni/QSPLib$Variant;");
     qspVarItemKeyField = (*env)->GetFieldID(env, qspVarItemClass, "key", "Lcom/libqsp/jni/QSPLib$Variant;");
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$ExecutionState");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspExecutionStateClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspExecutionStateClass) return;
+    if (!qspExecutionStateClass) return JNI_FALSE;
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$ErrorInfo");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspErrorInfoClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspErrorInfoClass) return;
+    if (!qspErrorInfoClass) return JNI_FALSE;
 
     /* Get references to callbacks */
     qspSetCallback(QSP_CALL_DEBUG, (*env)->GetMethodID(env, qspApiClass, "onDebug", "(Ljava/lang/String;)V"));
@@ -1147,6 +1148,8 @@ JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject api,
     qspSetCallback(QSP_CALL_GETMSCOUNT, (*env)->GetMethodID(env, qspApiClass, "onGetMsCount", "()I"));
     qspSetCallback(QSP_CALL_INPUTBOX, (*env)->GetMethodID(env, qspApiClass, "onInputBox", "(Ljava/lang/String;)Ljava/lang/String;"));
     qspSetCallback(QSP_CALL_VERSION, (*env)->GetMethodID(env, qspApiClass, "onVersion", "(Ljava/lang/String;)Ljava/lang/String;"));
+
+    return JNI_TRUE;
 }
 /* Deallocate all resources */
 JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_terminate(JNIEnv *env, jobject api)

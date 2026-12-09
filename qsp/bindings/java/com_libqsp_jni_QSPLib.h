@@ -10,9 +10,9 @@ extern "C" {
 /*
  * Class:     com_libqsp_jni_QSPLib
  * Method:    init
- * Signature: (I)V
+ * Signature: (I)Z
  */
-JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_init
+JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_init
   (JNIEnv *, jobject, jint);
 
 /*

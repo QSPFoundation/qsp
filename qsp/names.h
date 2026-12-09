@@ -27,7 +27,7 @@
     QSPString qspGetNameText(int nameIndex);
     void qspAdvanceNamesGeneration(void);
     void qspReleaseNamesGeneration(void);
-    void qspInitNames(void);
+    QSP_BOOL qspInitNames(void);
     void qspTerminateNames(void);
 
 #endif

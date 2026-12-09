@@ -35,7 +35,7 @@
 
     #include "../qsp.h"
 
-    QSP_WASM_EXPORT void QSPInit(unsigned int seed);
+    QSP_WASM_EXPORT QSP_BOOL QSPInit(unsigned int seed);
     QSP_WASM_EXPORT void QSPTerminate(void);
     QSP_WASM_EXPORT void QSPGetVersion(QSPString *version);
     QSP_WASM_EXPORT void QSPGetCompiledDateTime(QSPString *dateTime);

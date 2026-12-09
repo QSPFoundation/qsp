@@ -532,12 +532,19 @@ void QSPSetCallback(int type, QSP_CALLBACK func)
 }
 /* ------------------------------------------------------------ */
 /* Initialization of the engine */
-void QSPInit(unsigned int seed)
+QSP_BOOL QSPInit(unsigned int seed)
 {
 #ifdef _DEBUG
     mwInit();
 #endif
-    qspInitRuntime(seed);
+    if (!qspInitRuntime(seed))
+    {
+#ifdef _DEBUG
+        mwTerm();
+#endif
+        return QSP_FALSE;
+    }
+    return QSP_TRUE;
 }
 /* Deallocate all resources */
 void QSPTerminate(void)

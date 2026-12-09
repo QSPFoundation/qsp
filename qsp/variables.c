@@ -137,19 +137,31 @@ INLINE void qspInitVar(QSPVar *var, int nameIndex)
     qspInitVarData(&var->Data.Own);
 }
 
-void qspInitVars(void)
+QSP_BOOL qspInitVars(void)
 {
     qspInitVar(&qspNullVar, 0);
     qspGlobalVarsCount = 0;
     qspGlobalVarsCapacity = QSP_VARSGLOBALCAPACITY;
     qspGlobalVars = (QSPVar *)malloc(QSP_SLOTSCOUNT(qspGlobalVarsCapacity) * sizeof(QSPVar));
+    if (!qspGlobalVars)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
     memset(qspGlobalVars, 0, QSP_SLOTSCOUNT(qspGlobalVarsCapacity) * sizeof(QSPVar));
     qspLocalVarsCount = 0;
     qspLocalVarsCapacity = QSP_VARSLOCALCAPACITY;
     qspLocalVars = (QSPVar *)malloc(qspLocalVarsCapacity * sizeof(QSPVar));
+    if (!qspLocalVars)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        free(qspGlobalVars);
+        return QSP_FALSE;
+    }
     qspLocalScopeBase = 0;
     qspLocalVarsBase = 0;
     qspLocalVarsGeneration = 0;
+    return QSP_TRUE;
 }
 
 void qspTerminateVars(void)

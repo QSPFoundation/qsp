@@ -40,12 +40,39 @@ INLINE double qspNormalCdf(double x);
 INLINE double qspPoly8Value(const double c[], double x);
 INLINE double qspNormalInvCdf(double p);
 
-void qspInitRuntime(unsigned int seed)
+QSP_BOOL qspInitRuntime(unsigned int seed)
 {
     setlocale(LC_ALL, QSP_LOCALE);
 
     qspNullString = qspStringFromPair(0, 0);
     qspNullTuple = qspTupleFromFields(0, 0);
+
+    if (!qspInitStackAllocator())
+        return QSP_FALSE;
+    if (!qspInitNames())
+    {
+        qspTerminateStackAllocator();
+        return QSP_FALSE;
+    }
+    if (!qspInitWorld())
+    {
+        qspTerminateNames();
+        qspTerminateStackAllocator();
+        return QSP_FALSE;
+    }
+    if (!qspInitVars())
+    {
+        qspTerminateWorld();
+        qspTerminateNames();
+        qspTerminateStackAllocator();
+        return QSP_FALSE;
+    }
+    qspRegisterSpecialVariables();
+
+    qspInitVarTypes();
+    qspInitSymbolClasses();
+    qspInitStats();
+    qspInitMath();
 
     qspIsDebug = QSP_FALSE;
     qspLocationState = 0;
@@ -55,20 +82,11 @@ void qspInitRuntime(unsigned int seed)
     qspCurLoc = 0;
     qspTimerInterval = 0;
     qspCurWindowsDisplayState = QSP_WIN_MAIN | QSP_WIN_VARS | QSP_WIN_ACTS | QSP_WIN_OBJS | QSP_WIN_INPUT;
-    qspInitNames();
-    qspInitWorld();
-
     qspSetSeed(seed);
-    qspInitVarTypes();
-    qspInitSymbolClasses();
-    qspInitStackAllocator();
-    qspInitVars();
-    qspRegisterSpecialVariables();
+    qspInitCallbacks();
     qspPrepareExecution(QSP_TRUE);
     qspMemClear(QSP_TRUE);
-    qspInitCallbacks();
-    qspInitStats();
-    qspInitMath();
+    return QSP_TRUE;
 }
 
 void qspTerminateRuntime(void)

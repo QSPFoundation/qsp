@@ -82,7 +82,7 @@
 
     /* External functions */
     void qspInitVarTypes(void);
-    void qspInitVars(void);
+    QSP_BOOL qspInitVars(void);
     void qspTerminateVars(void);
     void qspClearGlobalVars(void);
     void qspClearLocalVars(void);

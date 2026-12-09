@@ -26,7 +26,7 @@
     extern QSPMemoryChunk *qspCurAllocChunk;
 
     /* External functions */
-    void qspInitStackAllocator(void);
+    QSP_BOOL qspInitStackAllocator(void);
     void qspTerminateStackAllocator(void);
 
     INLINE QSPMemoryChunk *qspAllocateMemChunk(void)
