@@ -534,12 +534,12 @@ void QSPSetCallback(int type, QSP_CALLBACK func)
 /* Initialization of the engine */
 QSP_BOOL QSPInit(unsigned int seed)
 {
-#ifdef _DEBUG
+#ifdef MEMWATCH
     mwInit();
 #endif
     if (!qspInitRuntime(seed))
     {
-#ifdef _DEBUG
+#ifdef MEMWATCH
         mwTerm();
 #endif
         return QSP_FALSE;
@@ -550,7 +550,7 @@ QSP_BOOL QSPInit(unsigned int seed)
 void QSPTerminate(void)
 {
     qspTerminateRuntime();
-#ifdef _DEBUG
+#ifdef MEMWATCH
     mwTerm();
 #endif
 }

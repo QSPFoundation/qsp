@@ -474,25 +474,12 @@ QSP_BOOL QSPRestartGame(QSP_BOOL toRefreshUI)
 
 QSP_BOOL QSPInit(unsigned int seed)
 {
-#ifdef _DEBUG
-    mwInit();
-#endif
-    if (!qspInitRuntime(seed))
-    {
-#ifdef _DEBUG
-        mwTerm();
-#endif
-        return QSP_FALSE;
-    }
-    return QSP_TRUE;
+    return qspInitRuntime(seed);
 }
 
 void QSPTerminate(void)
 {
     qspTerminateRuntime();
-#ifdef _DEBUG
-    mwTerm();
-#endif
 }
 
 #ifdef QSP_WASM_ASAN

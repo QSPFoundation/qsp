@@ -13,9 +13,8 @@
 #include <string.h>
 #include <wctype.h>
 
-#ifdef _DEBUG
+#ifdef MEMWATCH
     /* MEMWATCH => debug builds include GPL code */
-    #define MEMWATCH
     #define MEMWATCH_STDIO
 
     #include "memwatch.h"
