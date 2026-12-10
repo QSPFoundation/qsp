@@ -42,12 +42,18 @@ const QSP_TYPE_BOOL = 3;
 const QSP_TYPE_STR = 4;
 const QSP_TYPE_CODE = 5;
 
+export function allocMemory(module: QspWasmModule, size: number): Ptr {
+  const ptr = module._malloc(size);
+  if (!ptr && size) throw new Error('QSP: out of memory');
+  return ptr;
+}
+
 export function allocPointer(module: QspWasmModule): IntPtr {
-  return module._malloc(POINTER_SIZE) as number as IntPtr;
+  return allocMemory(module, POINTER_SIZE) as number as IntPtr;
 }
 
 export function allocVariantPointer(module: QspWasmModule): VariantPtr {
-  return module._malloc(VARIANT_SIZE) as number as VariantPtr;
+  return allocMemory(module, VARIANT_SIZE) as number as VariantPtr;
 }
 
 function fieldAt(items: Ptr, index: number): IntPtr {
@@ -59,7 +65,7 @@ function fieldValueAt(items: Ptr, index: number): VariantPtr {
 }
 
 export function allocErrorInfoPointer(module: QspWasmModule): ErrorPtr {
-  return module._malloc(POINTER_SIZE * 10) as number as ErrorPtr;
+  return allocMemory(module, POINTER_SIZE * 10) as number as ErrorPtr;
 }
 
 export function freePointer(module: QspWasmModule, ptr: number): void {
@@ -91,7 +97,7 @@ export function readString(module: QspWasmModule, ptr: StringPtr): string {
 }
 
 export function writeString(module: QspWasmModule, value: string): CharsPtr {
-  const ptr = module._malloc((value.length + 1) * CHAR_SIZE) as number as CharsPtr;
+  const ptr = allocMemory(module, (value.length + 1) * CHAR_SIZE) as number as CharsPtr;
   writeChars(module, value, ptr);
   return ptr;
 }
@@ -104,15 +110,17 @@ export async function withCharsRead(
   maxLength: number,
   callback: (buffer: CharsPtr, size: number) => Promise<number>,
 ): Promise<string> {
-  const buffer = module._malloc((maxLength + 1) * CHAR_SIZE) as number as CharsPtr;
-  module.HEAPU16[buffer >> 1] = 0;
-  await callback(buffer, maxLength + 1);
-  const codes = module.HEAPU16;
-  let length = 0;
-  while (length < maxLength && codes[(buffer >> 1) + length]) ++length;
-  const result = readChars(module, buffer, length);
-  freePointer(module, buffer);
-  return result;
+  const buffer = allocMemory(module, (maxLength + 1) * CHAR_SIZE) as number as CharsPtr;
+  try {
+    module.HEAPU16[buffer >> 1] = 0;
+    await callback(buffer, maxLength + 1);
+    const codes = module.HEAPU16;
+    let length = 0;
+    while (length < maxLength && codes[(buffer >> 1) + length]) ++length;
+    return readChars(module, buffer, length);
+  } finally {
+    freePointer(module, buffer);
+  }
 }
 
 export async function withStringWrite<T>(
@@ -121,9 +129,11 @@ export async function withStringWrite<T>(
   callback: (ptr: CharsPtr) => T | Promise<T>,
 ): Promise<T> {
   const ptr = writeString(module, value);
-  const result = await callback(ptr);
-  freePointer(module, ptr);
-  return result;
+  try {
+    return await callback(ptr);
+  } finally {
+    freePointer(module, ptr);
+  }
 }
 
 // Reusable memory for the lists the exports write to, grows when a list doesn't fit.
@@ -134,7 +144,7 @@ export interface ListBuffer {
 }
 
 export function allocListBuffer(module: QspWasmModule, size = 4096): ListBuffer {
-  return { ptr: module._malloc(size), size };
+  return { ptr: allocMemory(module, size), size };
 }
 
 export function freeListBuffer(module: QspWasmModule, buffer: ListBuffer): void {
@@ -152,9 +162,11 @@ function readList<T>(
   let capacity = Math.floor(buffer.size / itemSize);
   let count = callback(buffer.ptr, capacity);
   if (count > capacity) {
+    const size = Math.max(count * itemSize, buffer.size * 2);
+    const ptr = allocMemory(module, size);
     freePointer(module, buffer.ptr);
-    buffer.size = Math.max(count * itemSize, buffer.size * 2);
-    buffer.ptr = module._malloc(buffer.size);
+    buffer.ptr = ptr;
+    buffer.size = size;
     capacity = Math.floor(buffer.size / itemSize);
     count = callback(buffer.ptr, capacity);
   }
@@ -199,11 +211,13 @@ export async function withBufferWrite<T>(
   callback: (ptr: BufferPtr, size: number) => T | Promise<T>,
 ): Promise<T> {
   const bytes = new Uint8Array(data);
-  const ptr = module._malloc(bytes.length) as number as BufferPtr;
-  module.HEAPU8.set(bytes, ptr);
-  const result = await callback(ptr, bytes.length);
-  freePointer(module, ptr);
-  return result;
+  const ptr = allocMemory(module, bytes.length) as number as BufferPtr;
+  try {
+    module.HEAPU8.set(bytes, ptr);
+    return await callback(ptr, bytes.length);
+  } finally {
+    freePointer(module, ptr);
+  }
 }
 
 // Too small a buffer fails with the required size, then the call is repeated; size 0 is an error
@@ -213,24 +227,23 @@ export async function withBufferRead(
   initialSize = 64 * 1024,
 ): Promise<ArrayBuffer | null> {
   const sizePtr = allocPointer(module);
-  let size = initialSize;
-  let buffer = module._malloc(size) as number as BufferPtr;
-  let data: ArrayBuffer | null = null;
-  for (;;) {
-    module.HEAP32[sizePtr >> 2] = size;
-    const isSaved = await callback(buffer, sizePtr);
-    size = readInt(module, sizePtr);
-    if (isSaved) {
-      data = module.HEAPU8.slice(buffer, buffer + size).buffer;
-      break;
+  try {
+    let size = initialSize;
+    for (;;) {
+      const buffer = allocMemory(module, size) as number as BufferPtr;
+      try {
+        module.HEAP32[sizePtr >> 2] = size;
+        const isSaved = await callback(buffer, sizePtr);
+        size = readInt(module, sizePtr);
+        if (isSaved) return module.HEAPU8.slice(buffer, buffer + size).buffer;
+        if (!size) return null;
+      } finally {
+        freePointer(module, buffer);
+      }
     }
-    if (!size) break;
-    freePointer(module, buffer);
-    buffer = module._malloc(size) as number as BufferPtr;
+  } finally {
+    freePointer(module, sizePtr);
   }
-  freePointer(module, buffer);
-  freePointer(module, sizePtr);
-  return data;
 }
 
 // QSPListItem { Name, Image }
@@ -308,10 +321,12 @@ export function withErrorRead(
   callback: (ptr: ErrorPtr) => void,
 ): QspErrorData {
   const ptr = allocErrorInfoPointer(module);
-  callback(ptr);
-  const error = readError(module, ptr);
-  freePointer(module, ptr);
-  return error;
+  try {
+    callback(ptr);
+    return readError(module, ptr);
+  } finally {
+    freePointer(module, ptr);
+  }
 }
 
 // Variants: the stored value as is, undefined for QSP_TYPE_UNDEF
@@ -337,11 +352,13 @@ export function withVariantWrite<T>(
   callback: (ptr: VariantPtr) => T,
 ): T {
   const ptr = allocVariantPointer(module);
-  writeVariant(module, ptr, value);
-  const result = callback(ptr);
-  freeVariantData(module, ptr);
-  freePointer(module, ptr);
-  return result;
+  try {
+    writeVariant(module, ptr, value);
+    return callback(ptr);
+  } finally {
+    freeVariantData(module, ptr);
+    freePointer(module, ptr);
+  }
 }
 
 // The names of the items come along when any item has one
@@ -364,7 +381,7 @@ function readTuple(module: QspWasmModule, variant: VariantPtr): QspTuple {
 // A tuple item holds the index of its name in the engine's table (0 for no name)
 function readFieldName(module: QspWasmModule, nameIndex: number): string {
   if (!nameIndex) return '';
-  const ptr = module._malloc(STRING_SIZE) as number as StringPtr;
+  const ptr = allocMemory(module, STRING_SIZE) as number as StringPtr;
   module._QSPGetName(nameIndex, ptr);
   const name = readString(module, ptr);
   freePointer(module, ptr);
@@ -380,23 +397,24 @@ function writeVariant(module: QspWasmModule, variant: VariantPtr, value: QspVari
     module.HEAP8[variant + POINTER_SIZE * 2] = QSP_TYPE_NUM;
   } else if (typeof value === 'string') {
     const length = value.length * CHAR_SIZE;
-    const str = module._malloc(length + CHAR_SIZE);
+    const str = allocMemory(module, length + CHAR_SIZE);
     writeChars(module, value, str);
     module.HEAPU32[variant >> 2] = str;
     module.HEAPU32[(variant >> 2) + 1] = str + length;
     module.HEAP8[variant + POINTER_SIZE * 2] = QSP_TYPE_STR;
   } else {
     // The engine uppercases & looks up the names of the items (an unknown name matches nothing)
-    const items = module._malloc(FIELD_SIZE * value.length);
+    const items = allocMemory(module, FIELD_SIZE * value.length);
     module.HEAPU8.fill(0, items, items + FIELD_SIZE * value.length); // unnamed items
+    // A complete tuple before its items are written: freeVariantData frees it if one of them fails
+    module.HEAPU32[variant >> 2] = items;
+    module.HEAP32[(variant >> 2) + 1] = value.length;
+    module.HEAP8[variant + POINTER_SIZE * 2] = QSP_TYPE_TUPLE;
     for (let i = 0; i < value.length; ++i) {
       const name = value.names && value.names[i];
       if (name) writeFieldName(module, fieldAt(items, i), name);
       writeVariant(module, fieldValueAt(items, i), value[i]);
     }
-    module.HEAPU32[variant >> 2] = items;
-    module.HEAP32[(variant >> 2) + 1] = value.length;
-    module.HEAP8[variant + POINTER_SIZE * 2] = QSP_TYPE_TUPLE;
   }
 }
 

@@ -373,6 +373,19 @@ jobject qspToJavaVarItem(JNIEnv *env, QSPVariant *value, QSPVariant *key)
     return jniVarItem;
 }
 
+INLINE void qspReleaseJavaReferences(JNIEnv *env)
+{
+    (*env)->DeleteGlobalRef(env, qspApiObject);
+    (*env)->DeleteGlobalRef(env, qspApiClass);
+    (*env)->DeleteGlobalRef(env, qspListItemClass);
+    (*env)->DeleteGlobalRef(env, qspObjectItemClass);
+    (*env)->DeleteGlobalRef(env, qspStringClass);
+    (*env)->DeleteGlobalRef(env, qspVariantClass);
+    (*env)->DeleteGlobalRef(env, qspVarItemClass);
+    (*env)->DeleteGlobalRef(env, qspExecutionStateClass);
+    (*env)->DeleteGlobalRef(env, qspErrorInfoClass);
+}
+
 /* ------------------------------------------------------------ */
 /* Debugger */
 
@@ -1065,9 +1078,6 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject 
 {
     jclass clazz;
 
-    if (!qspInitRuntime((unsigned int)seed))
-        return JNI_FALSE;
-
     /* Get JVM references */
     (*env)->GetJavaVM(env, &qspJvm);
 
@@ -1125,6 +1135,12 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject 
     qspErrorInfoClass = (jclass)(*env)->NewGlobalRef(env, clazz);
     if (!qspErrorInfoClass) return JNI_FALSE;
 
+    if (!qspInitRuntime((unsigned int)seed))
+    {
+        qspReleaseJavaReferences(env);
+        return JNI_FALSE;
+    }
+
     /* Get references to callbacks */
     qspSetCallback(QSP_CALL_DEBUG, (*env)->GetMethodID(env, qspApiClass, "onDebug", "(Ljava/lang/String;)V"));
     qspSetCallback(QSP_CALL_ISPLAYINGFILE, (*env)->GetMethodID(env, qspApiClass, "onIsPlayingFile", "(Ljava/lang/String;)Z"));
@@ -1155,17 +1171,7 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject 
 JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_terminate(JNIEnv *env, jobject api)
 {
     qspTerminateRuntime();
-
-    /* Release references */
-    (*env)->DeleteGlobalRef(env, qspApiObject);
-    (*env)->DeleteGlobalRef(env, qspApiClass);
-    (*env)->DeleteGlobalRef(env, qspListItemClass);
-    (*env)->DeleteGlobalRef(env, qspObjectItemClass);
-    (*env)->DeleteGlobalRef(env, qspStringClass);
-    (*env)->DeleteGlobalRef(env, qspVariantClass);
-    (*env)->DeleteGlobalRef(env, qspVarItemClass);
-    (*env)->DeleteGlobalRef(env, qspExecutionStateClass);
-    (*env)->DeleteGlobalRef(env, qspErrorInfoClass);
+    qspReleaseJavaReferences(env);
 }
 
 #endif

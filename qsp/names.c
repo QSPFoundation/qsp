@@ -226,25 +226,25 @@ void qspReleaseNamesGeneration(void)
 QSP_BOOL qspInitNames(void)
 {
     qspNamesCapacity = QSP_NAMESCAPACITY;
-    qspNames = (QSPName *)malloc(qspNamesCapacity * sizeof(QSPName));
-    if (!qspNames)
+    qspNamesSlots = (int *)malloc(QSP_SLOTSCOUNT(qspNamesCapacity) * sizeof(int));
+    if (!qspNamesSlots)
     {
         qspSetError(QSP_ERR_MEMORY);
         return QSP_FALSE;
     }
+    qspNames = (QSPName *)malloc(qspNamesCapacity * sizeof(QSPName));
+    if (!qspNames)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        free(qspNamesSlots);
+        return QSP_FALSE;
+    }
+    memset(qspNamesSlots, 0, QSP_SLOTSCOUNT(qspNamesCapacity) * sizeof(int));
     qspNames->Name = qspNullString; /* 0 is the empty name */
     qspNames->NameHash = 0;
     qspNames->Generation = 0;
     qspNamesEntriesCount = 1;
     qspNamesStaticCount = 1;
-    qspNamesSlots = (int *)malloc(QSP_SLOTSCOUNT(qspNamesCapacity) * sizeof(int));
-    if (!qspNamesSlots)
-    {
-        qspSetError(QSP_ERR_MEMORY);
-        free(qspNames);
-        return QSP_FALSE;
-    }
-    memset(qspNamesSlots, 0, QSP_SLOTSCOUNT(qspNamesCapacity) * sizeof(int));
     qspNamesFreeIndex = 1;
     qspNamesGeneration = 0;
     return QSP_TRUE;

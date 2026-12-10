@@ -98,17 +98,17 @@ QSP_BOOL qspInitWorld(void)
     qspLocsCount = 0;
     qspLocsCapacity = QSP_LOCSCAPACITY;
     qspMainLocsCount = 0;
-    qspLocs = (QSPLocation **)malloc(qspLocsCapacity * sizeof(QSPLocation *));
-    if (!qspLocs)
-    {
-        qspSetError(QSP_ERR_MEMORY);
-        return QSP_FALSE;
-    }
     qspLocsSlots = (QSPLocation **)malloc(QSP_SLOTSCOUNT(qspLocsCapacity) * sizeof(QSPLocation *));
     if (!qspLocsSlots)
     {
         qspSetError(QSP_ERR_MEMORY);
-        free(qspLocs);
+        return QSP_FALSE;
+    }
+    qspLocs = (QSPLocation **)malloc(qspLocsCapacity * sizeof(QSPLocation *));
+    if (!qspLocs)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        free(qspLocsSlots);
         return QSP_FALSE;
     }
     memset(qspLocsSlots, 0, QSP_SLOTSCOUNT(qspLocsCapacity) * sizeof(QSPLocation *));

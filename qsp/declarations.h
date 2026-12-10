@@ -7,7 +7,6 @@
 
 #include <stdlib.h>
 #include <stdarg.h>
-#include <locale.h>
 #include <math.h>
 #include <limits.h>
 #include <string.h>
@@ -63,7 +62,6 @@
     #define QSP_DEFINE_SPECIAL_CHAR(name, ch) enum { name##_CHAR = ch }; /* use enum to make it compile-time constant */
 
     #define QSP_VER QSP_FMT(QSP_VER_STR)
-    #define QSP_LOCALE "C"
 
     #define QSP_NUMTYPE      QSP_FMT("#")
     QSP_DEFINE_SPECIAL_CHAR(QSP_NUMTYPE,     QSP_FMT('#'))

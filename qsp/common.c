@@ -42,8 +42,6 @@ INLINE double qspNormalInvCdf(double p);
 
 QSP_BOOL qspInitRuntime(unsigned int seed)
 {
-    setlocale(LC_ALL, QSP_LOCALE);
-
     qspNullString = qspStringFromPair(0, 0);
     qspNullTuple = qspTupleFromFields(0, 0);
 
