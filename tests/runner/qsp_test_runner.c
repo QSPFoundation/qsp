@@ -2119,6 +2119,32 @@ static void runCommand(const char *line, char **block, int blockCount)
         ensureGameLoaded();
         loadFromFile(arg);
     }
+    else if ((arg = command(line, "@include-module")))
+    {
+        /* The host includes a module on its own: the data belongs to no file of the game */
+        QSP_CHAR *qName = toQsp(arg);
+        Game *game = findModule(QSPStringFromC(qName));
+        free(qName);
+        if (!game)
+            fail("'@include-module %s': no such @module", arg);
+        else
+        {
+            checkNoPendingError();
+            ensureGameLoaded();
+            includeGame(game);
+        }
+    }
+    else if ((arg = command(line, "@remove-included")))
+    {
+        if (*arg)
+            fail("'@remove-included' takes no argument");
+        else
+        {
+            checkNoPendingError();
+            ensureGameLoaded();
+            QSPRemoveIncludedGameWorld();
+        }
+    }
     else if ((arg = command(line, "@watch-msg")))
     {
         T.MsgWatches = xrealloc(T.MsgWatches, (T.MsgWatchesCount + 1) * sizeof(char *));

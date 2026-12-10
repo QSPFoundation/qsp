@@ -81,6 +81,8 @@ before the first action of the test.
 | `@recall NAME` | assigns the remembered number to the variable `NAME` of the engine |
 | `@save NAME` / `@load-save NAME` | `QSPSaveGameAsData` / `QSPOpenSavedGameFromData` into/from an in-memory slot |
 | `@save-file FILE` / `@load-file FILE` | the same with a file in the current directory (the file is written only when the save succeeds) |
+| `@include-module NAME` | `QSPIncludeGameWorldFromData` with the `@module NAME` outside of the callbacks: the host includes data on its own, it belongs to no file of the game |
+| `@remove-included` | `QSPRemoveIncludedGameWorld`: removes the data the host included on its own |
 | `@debug 0/1` | `QSPEnableDebugMode` |
 | `@clear-events` | forgets the recorded events |
 

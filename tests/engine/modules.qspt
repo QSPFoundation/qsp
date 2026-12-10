@@ -210,3 +210,66 @@ include_game 1.qsp
 @expect-events
 open_game 1.qsp
 @expect [loc('one'), loc('start'), x] => [1, 0, 1]
+
+// ------------------------------------------------------------
+// Not in qsp-wasm-engine: the data the host includes on its own
+// @include-module includes a module outside of the INCLUDEGAME callback, @remove-included calls
+// QSPRemoveIncludedGameWorld: this data belongs to no file of the game
+
+@test the host includes data on its own
+@module h.qsp
+# host
+---
+@game
+# start
+--
+@include-module h.qsp
+@expect loc('host') => 1
+
+@test the data of the host stays after FREELIB, a restart & an opened save
+@module 1.qsp
+# one
+---
+@module h.qsp
+# host
+---
+@game
+# start
+--
+@include-module h.qsp
+@exec INCLIB '1.qsp' & FREELIB
+@expect [loc('host'), loc('one')] => [1, 0]
+@restart
+@expect loc('host') => 1
+@save s
+@load-save s
+@expect loc('host') => 1
+
+@test QSPRemoveIncludedGameWorld removes only the data of the host
+@module 1.qsp
+# one
+---
+@module h.qsp
+# host
+---
+@game
+# start
+--
+@include-module h.qsp
+@exec INCLIB '1.qsp'
+@remove-included
+@expect [loc('host'), loc('one')] => [0, 1]
+
+@test OPENQST drops the data of the host with the old game
+@module 1.qsp
+# one
+---
+@module h.qsp
+# host
+---
+@game
+# start
+--
+@include-module h.qsp
+@exec OPENQST '1.qsp'
+@expect [loc('host'), loc('one')] => [0, 1]
