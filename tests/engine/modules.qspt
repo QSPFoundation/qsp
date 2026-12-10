@@ -140,7 +140,7 @@ remove_game
 remove_game other.qsp
 @expect loc('one') => 1
 
-@test FREELIB does nothing when no file is included
+@test FREELIB tells the host even when no file is included
 @game
 # start
 --
@@ -148,6 +148,8 @@ remove_game other.qsp
 @clear-events
 @exec FREELIB & FREELIB '1.qsp'
 @expect-events
+remove_game
+remove_game 1.qsp
 
 @test FREELIB: a removed file can be included again
 @module 1.qsp

@@ -44,7 +44,7 @@ before the first action of the test.
 | `@test NAME` | starts a new test |
 | `@src` *(block)* | code of location `test`; the game also gets an empty first location `start` (the same wrapper as `runTestFile()` in qsp-wasm-engine) |
 | `@game` *(block)* | locations in the qsps format: `# name`, code lines, a line starting with `--` |
-| `@module NAME` *(block)* | a separate game in the qsps format: the `INCLUDEGAME` callback (`INCLIB 'NAME'`, a save reopening its files) includes it with `QSPIncludeGameWorldFromData`, the `OPENGAME` callback (`OPENQST 'NAME'`) loads it with `QSPLoadGameWorldFromData` |
+| `@module NAME` *(block)* | a separate game in the qsps format: the `INCLUDEGAME` callback (`INCLIB 'NAME'`, a save reopening its files) includes it with `QSPIncludeGameWorldFromData`, the engine binds the data to the requested file; the `OPENGAME` callback (`OPENQST 'NAME'`) loads it with `QSPLoadGameWorldFromData` |
 | `@desc LOC` *(block)* | base description of location `LOC` |
 | `@action LOC \| NAME [\| IMAGE]` *(block)* | base action of location `LOC`, the block is its code |
 | `@skip REASON` | the test is skipped; the reason says why (e.g. `ENGINE BUG: ...`) |

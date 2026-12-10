@@ -36,11 +36,13 @@ PLAY 'test.mp3' & CLOSE 'test.mp3'
 @run
 @expect-event close_file test.mp3
 
-@test CLOSE should not be triggered if no file started playing
+// wasm: "CLOSE should not be triggered if no file started playing"; the engine calls the callback
+// even when no file plays since 4d8672e
+@test CLOSE is triggered even if no file started playing
 @src
 CLOSE 'test.mp3'
 @run
-@expect-no-event close_file
+@expect-event close_file test.mp3
 
 // An empty name stops every file
 @test CLOSE ALL should trigger stopping sound
@@ -49,8 +51,9 @@ PLAY 'test.mp3' & CLOSE ALL
 @run
 @expect-event close_file
 
-@test CLOSE ALL should not be triggered when no file was played
+// wasm: "CLOSE ALL should not be triggered when no file was played", see above
+@test CLOSE ALL is triggered even when no file was played
 @src
 CLOSE ALL
 @run
-@expect-no-event close_file
+@expect-event close_file

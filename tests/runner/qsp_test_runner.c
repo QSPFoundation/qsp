@@ -884,7 +884,7 @@ static void cbInitGame(QSP_BOOL isNewGame)
 }
 
 static void loadGame(Game *game);
-static void includeGame(Game *game, QSPString file);
+static void includeGame(Game *game);
 static void afterCall(QSP_BOOL isOk);
 
 /* The module defined by @module with the name of the file */
@@ -907,12 +907,12 @@ static void cbOpenGame(QSPString file)
     if (game) loadGame(game);
 }
 
-/* INCLIB, also after a save is opened: the host includes the file */
+/* INCLIB, also after a save is opened: the host includes the file, the engine binds the data to it */
 static void cbIncludeGame(QSPString file)
 {
     Game *game = findModule(file);
     eventWithText("include_game", file, 0);
-    if (game) includeGame(game, file);
+    if (game) includeGame(game);
 }
 
 /* FREELIB, a restart & a save: the engine removed the file, every file for an empty name */
@@ -1124,10 +1124,10 @@ static void loadGame(Game *game)
     free(bb.Data);
 }
 
-static void includeGame(Game *game, QSPString file)
+static void includeGame(Game *game)
 {
     ByteBuf bb = buildGameFile(game);
-    if (!QSPIncludeGameWorldFromData(file, bb.Data, (int)bb.Len))
+    if (!QSPIncludeGameWorldFromData(bb.Data, (int)bb.Len))
         afterCall(QSP_FALSE);
     free(bb.Data);
 }
