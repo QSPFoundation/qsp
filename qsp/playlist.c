@@ -184,7 +184,6 @@ void qspStatementPlayFile(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_U
 
 void qspStatementCloseFile(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_UNUSED(extArg))
 {
-    if (!qspPLFilesCount) return;
     if (count)
     {
         if (qspIsAnyString(QSP_STR(args[0])))

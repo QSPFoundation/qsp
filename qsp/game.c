@@ -998,7 +998,6 @@ void qspStatementOpenQst(QSPVariant *args, QSP_TINYINT QSP_UNUSED(count), QSP_TI
 
 void qspStatementFreeLib(QSPVariant *args, QSP_TINYINT count, QSP_TINYINT QSP_UNUSED(extArg))
 {
-    if (!qspCurIncFilesCount) return;
     if (count)
     {
         if (qspIsAnyString(QSP_STR(args[0])))
