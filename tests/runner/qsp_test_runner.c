@@ -1388,10 +1388,20 @@ static void freeStrings(char ***items, int *count)
     *count = 0;
 }
 
+/* Nothing can run without the engine, so a failed QSPInit stops the runner */
+static void startEngine(unsigned int seed)
+{
+    if (!QSPInit(seed))
+    {
+        fprintf(stderr, "QSPInit failed\n");
+        exit(2);
+    }
+}
+
 static void initEngine(unsigned int seed)
 {
     QSPTerminate();
-    QSPInit(seed);
+    startEngine(seed);
     setCallbacks();
 }
 
@@ -2442,7 +2452,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "usage: %s FILE.qspt...\n", argv[0]);
         return 2;
     }
-    QSPInit(RAND_SEED);
+    startEngine(RAND_SEED);
     for (i = 1; i < argc; ++i)
         if (!runFile(argv[i])) isOk = 0;
     resetEngine();
