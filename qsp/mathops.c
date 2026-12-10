@@ -993,12 +993,10 @@ INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExp *expression, QSPString 
                     break;
                 }
                 qspSkipSpaces(&s);
-                if (levels[opSp].OpCode == QSP_OP_RECORD && !qspIsEmpty(s) &&
-                    (qspIsInClass(*s.Str, QSP_CHAR_QUOT) || *s.Str == QSP_FIELDVALUEDELIM_CHAR)) /* a field name */
+                if (levels[opSp].OpCode == QSP_OP_RECORD && qspParseChar(&s, QSP_FIELDVALUEDELIM_CHAR)) /* a field name */
                 {
-                    s.Str = name.Str; /* field parser reads the name with prefix/quotes */
-                    if (!qspParseRecordName(&s, &field, &code)) break;
-                    if (!qspAppendRecordFieldToCompiled(expression, levels + opSp, &field, code)) break;
+                    if (!qspInitPlainField(&field, name)) break;
+                    if (!qspAppendRecordFieldToCompiled(expression, levels + opSp, &field, qspNullString)) break;
                 }
                 else
                 {
@@ -1035,32 +1033,41 @@ INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExp *expression, QSPString 
                     else
                     {
                         if (!qspGetExactVarNameIndex(name, QSP_TRUE, &varType, &nameIndex)) break;
-                        if (nameIndex <= 0)
+                        if (nameIndex > 0)
                         {
-                            qspSetError(QSP_ERR_INCORRECTVARNAME);
-                            break;
-                        }
-                        if (qspParseChar(&s, QSP_LSBRACK_CHAR))
-                        {
-                            qspSkipSpaces(&s);
-                            if (qspParseChar(&s, QSP_RSBRACK_CHAR))
+                            if (qspParseChar(&s, QSP_LSBRACK_CHAR))
                             {
-                                if (!qspAppendVarItemToCompiled(expression, QSP_OP_INLINELASTARRITEM, nameIndex, varType)) break;
-                                waitForOperator = QSP_TRUE;
+                                qspSkipSpaces(&s);
+                                if (qspParseChar(&s, QSP_RSBRACK_CHAR))
+                                {
+                                    if (!qspAppendVarItemToCompiled(expression, QSP_OP_INLINELASTARRITEM, nameIndex, varType)) break;
+                                    waitForOperator = QSP_TRUE;
+                                }
+                                else
+                                {
+                                    /* The operation gets appended after its index, so the variable waits on the stack */
+                                    level = qspPushOperationToStack(levels, &opSp, QSP_OP_INLINEINDEXEDARRITEM, varType);
+                                    if (!level) break;
+                                    level->NameIndex = nameIndex;
+                                    if (!qspPushOperationToStack(levels, &opSp, QSP_OP_OPENSQUAREBRACKET, QSP_TYPE_UNDEF)) break;
+                                }
                             }
                             else
                             {
-                                /* The operation gets appended after its index, so the variable waits on the stack */
-                                level = qspPushOperationToStack(levels, &opSp, QSP_OP_INLINEINDEXEDARRITEM, varType);
-                                if (!level) break;
-                                level->NameIndex = nameIndex;
-                                if (!qspPushOperationToStack(levels, &opSp, QSP_OP_OPENSQUAREBRACKET, QSP_TYPE_UNDEF)) break;
+                                if (!qspAppendVarItemToCompiled(expression, QSP_OP_INLINEFIRSTARRITEM, nameIndex, varType)) break;
+                                waitForOperator = QSP_TRUE;
                             }
+                        }
+                        else if (levels[opSp].OpCode == QSP_OP_RECORD && !qspIsEmpty(s) && qspIsInClass(*s.Str, QSP_CHAR_QUOT))
+                        {
+                            s.Str = name.Str; /* field parser reads the name with prefix/quotes */
+                            if (!qspParseRecordName(&s, &field, &code)) break;
+                            if (!qspAppendRecordFieldToCompiled(expression, levels + opSp, &field, code)) break;
                         }
                         else
                         {
-                            if (!qspAppendVarItemToCompiled(expression, QSP_OP_INLINEFIRSTARRITEM, nameIndex, varType)) break;
-                            waitForOperator = QSP_TRUE;
+                            qspSetError(QSP_ERR_INCORRECTVARNAME);
+                            break;
                         }
                     }
                 }
@@ -1302,10 +1309,11 @@ INLINE QSP_BOOL qspCalculateDynamicFieldValue(QSPMathExp *expression, QSPMathCom
 INLINE QSP_BOOL qspCalculateDynamicInlineFieldValue(QSPMathExp *expression, QSPMathCompiledOp *item, int *argIndices, QSPVariant *res)
 {
     QSPField *fields;
-    QSPMathCompiledOp *baseItem = expression->CompItems + argIndices[0];
+    QSPMathCompiledOp *baseItem;
     QSPTuple names = QSP_TUPLE(expression->Values[item->ValueIndex]);
     fields = (QSPField *)qspAllocateMemory(names.FieldsCount * sizeof(QSPField));
     if (!fields) return QSP_FALSE;
+    baseItem = expression->CompItems + argIndices[0];
     switch (baseItem->OpCode)
     {
     case QSP_OP_INLINEFIRSTARRITEM:

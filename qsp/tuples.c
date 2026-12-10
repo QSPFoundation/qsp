@@ -434,9 +434,11 @@ QSP_BOOL qspAppendTupleToString(QSPTuple tuple, QSPBufString *res)
     QSP_CHAR buf[QSP_MAX_BIGINT_LEN];
     QSPString name;
     QSPVariant *value;
-    QSPField *item = tuple.Fields, *itemsEnd = item + tuple.FieldsCount;
+    QSPField *item, *itemsEnd;
     if (!qspAddBufText(res, QSP_STATIC_STR(QSP_TUPLEDISPLAY_START)))
         return QSP_FALSE;
+    item = tuple.Fields;
+    itemsEnd = item + tuple.FieldsCount;
     while (item < itemsEnd)
     {
         if (item->NameIndex > 0)

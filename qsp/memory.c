@@ -9,9 +9,11 @@
 
 QSPMemoryChunk *qspCurAllocChunk = 0;
 
-void qspInitStackAllocator(void)
+QSP_BOOL qspInitStackAllocator(void)
 {
     qspCurAllocChunk = qspAllocateMemChunk();
+    if (!qspCurAllocChunk) return QSP_FALSE;
+    return QSP_TRUE;
 }
 
 void qspTerminateStackAllocator(void)

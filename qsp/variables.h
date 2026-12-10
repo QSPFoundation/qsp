@@ -71,12 +71,18 @@
     extern QSPVar *qspGlobalVars; /* hash table by name indices, QSP_SLOTSCOUNT(qspGlobalVarsCapacity) entries */
     extern int qspGlobalVarsCount;
     extern int qspGlobalVarsCapacity; /* has to be a power of 2 */
+    extern QSPVar *qspLocalVars;
+    extern int qspLocalVarsCount;
+    extern int qspLocalVarsCapacity;
+    extern int qspLocalScopeBase;
+    extern int qspLocalVarsBase;
+    extern int qspLocalVarsGeneration;
 
     extern QSP_TINYINT qspSpecToBaseTypeTable[128];
 
     /* External functions */
     void qspInitVarTypes(void);
-    void qspInitVars(void);
+    QSP_BOOL qspInitVars(void);
     void qspTerminateVars(void);
     void qspClearGlobalVars(void);
     void qspClearLocalVars(void);
@@ -84,13 +90,13 @@
     void qspRegisterSpecialVariables(void);
     int qspAllocateLocalScope(void);
     void qspReleaseLocalScope(int oldLocalScopeBase);
+    void qspRestoreLocalScope(int oldLocalVarsCount, int oldLocalScopeBase, int oldLocalVarsBase);
     QSPVarData *qspAddGlobalVarByName(QSPString name);
     QSP_BOOL qspAllocateLocalScopeWithArgs(QSPVariant *args, int count, QSP_BOOL toMove, int *oldLocalScopeBase);
     QSP_BOOL qspSetArgs(QSPVariant *args, int count);
     QSP_BOOL qspApplyResult(QSPVariant *res);
     int qspHideLocalVars(void);
     void qspRestoreHiddenLocalVars(int oldLocalVarsBase);
-    void qspClearHiddenLocalVars(int oldLocalVarsBase);
     QSP_BOOL qspFindVarDataByName(QSPString name, QSPVarData **res);
     QSPVarData *qspVarDataByArg(QSPVariant *arg, QSP_BOOL toCreate, QSP_TINYINT *varType);
     QSP_BOOL qspGetExactVarNameIndex(QSPString name, QSP_BOOL toIntern, QSP_TINYINT *varType, int *nameIndex);

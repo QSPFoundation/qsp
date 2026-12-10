@@ -17,6 +17,8 @@
 #include "../../objects.h"
 #include "../../text.h"
 
+static int qspOldFullRefreshCount = 0;
+
 INLINE JNIEnv *qspGetJniEnv()
 {
     JNIEnv *javaEnv;
@@ -29,6 +31,8 @@ void qspInitCallbacks(void)
 {
     int i;
     qspIsInCallback = QSP_FALSE;
+    qspRequestedIncFile = qspNullString;
+    qspOldFullRefreshCount = 0;
     for (i = 0; i < QSP_CALL_DUMMY; ++i)
         qspCallbacks[i] = 0;
 }
@@ -80,14 +84,13 @@ void qspCallRefreshInt(QSP_BOOL isForced)
     /* Refresh UI to show the latest state */
     if (qspCallbacks[QSP_CALL_REFRESHINT])
     {
-        static int oldFullRefreshCount = 0;
         QSPCallState state;
         JNIEnv *javaEnv = qspGetJniEnv();
 
         qspPrepareCallback(&state, QSP_FALSE);
-        if (qspFullRefreshCount != oldFullRefreshCount)
+        if (qspFullRefreshCount != qspOldFullRefreshCount)
         {
-            oldFullRefreshCount = qspFullRefreshCount;
+            qspOldFullRefreshCount = qspFullRefreshCount;
             (*javaEnv)->CallVoidMethod(javaEnv, qspApiObject, qspCallbacks[QSP_CALL_REFRESHINT], isForced, JNI_TRUE);
         }
         else
@@ -164,6 +167,7 @@ void qspCallIncludeGame(QSPString file)
         if (!jniFile) return;
 
         qspPrepareCallback(&state, QSP_FALSE);
+        qspRequestedIncFile = file;
 
         (*javaEnv)->CallVoidMethod(javaEnv, qspApiObject, qspCallbacks[QSP_CALL_INCLUDEGAME], jniFile);
         (*javaEnv)->DeleteLocalRef(javaEnv, jniFile);
@@ -273,14 +277,11 @@ int qspCallShowMenu(QSPListItem *items, int count)
         jobjectArray jniMenuArray;
         JNIEnv *javaEnv = qspGetJniEnv();
 
-        qspPrepareCallback(&state, QSP_TRUE);
-
         /* Allocate an array */
         jniMenuArray = (*javaEnv)->NewObjectArray(javaEnv, count, qspListItemClass, 0);
         if (!jniMenuArray)
         {
             qspSetError(QSP_ERR_MEMORY);
-            qspFinalizeCallback(&state, QSP_FALSE);
             return -1;
         }
         for (i = 0; i < count; ++i)
@@ -289,12 +290,13 @@ int qspCallShowMenu(QSPListItem *items, int count)
             if (!jniItem)
             {
                 (*javaEnv)->DeleteLocalRef(javaEnv, jniMenuArray);
-                qspFinalizeCallback(&state, QSP_FALSE);
                 return -1;
             }
             (*javaEnv)->SetObjectArrayElement(javaEnv, jniMenuArray, i, jniItem);
             (*javaEnv)->DeleteLocalRef(javaEnv, jniItem);
         }
+
+        qspPrepareCallback(&state, QSP_TRUE);
 
         /* Process user input */
         index = (*javaEnv)->CallIntMethod(javaEnv, qspApiObject, qspCallbacks[QSP_CALL_SHOWMENU], jniMenuArray);

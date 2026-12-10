@@ -73,7 +73,7 @@
     QSP_EXTERN QSPString QSPStringFromLen(QSP_CHAR *start, int length);
     QSP_EXTERN QSPString QSPStringFromC(QSP_CHAR *s);
 
-    QSP_EXTERN void QSPInit(unsigned int seed);
+    QSP_EXTERN QSP_BOOL QSPInit(unsigned int seed);
     QSP_EXTERN void QSPTerminate(void);
     QSP_EXTERN void QSPSetCallback(int type, QSP_CALLBACK func);
     QSP_EXTERN QSPString QSPGetVersion(void);
@@ -120,7 +120,8 @@
     QSP_EXTERN QSPString QSPGetErrorDesc(int errorNum);
     /* Game */
     QSP_EXTERN QSP_BOOL QSPLoadGameWorldFromData(const void *data, int dataSize);
-    QSP_EXTERN QSP_BOOL QSPIncludeGameWorldFromData(QSPString file, const void *data, int dataSize);
+    QSP_EXTERN QSP_BOOL QSPIncludeGameWorldFromData(const void *data, int dataSize);
+    QSP_EXTERN void QSPRemoveIncludedGameWorld(void);
     QSP_EXTERN QSP_BOOL QSPSaveGameAsData(void *buf, int *bufSize, QSP_BOOL toRefreshUI);
     QSP_EXTERN QSP_BOOL QSPOpenSavedGameFromData(const void *data, int dataSize, QSP_BOOL toRefreshUI);
 

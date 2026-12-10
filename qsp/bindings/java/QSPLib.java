@@ -149,7 +149,7 @@ public abstract class QSPLib {
     }
 
     // Main API
-    public native void init(int seed);
+    public native boolean init(int seed);
     public native void terminate();
 
     public native void enableDebugMode(boolean isDebug);
@@ -187,8 +187,9 @@ public abstract class QSPLib {
     public native boolean loadGameWorldFromData(byte[] data);
     public native boolean loadGameWorldFromFD(int fileDescriptor);
 
-    public native boolean includeGameWorldFromData(String file, byte[] data);
-    public native boolean includeGameWorldFromFD(String file, int fileDescriptor);
+    public native boolean includeGameWorldFromData(byte[] data);
+    public native boolean includeGameWorldFromFD(int fileDescriptor);
+    public native void removeIncludedGameWorld();
 
     public native byte[] saveGameAsData(boolean toRefreshUI);
     public native boolean saveGameByFD(int fileDescriptor, boolean toRefreshUI);

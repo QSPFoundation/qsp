@@ -7,6 +7,7 @@ target_sources(qsp PRIVATE
 
 set_property(TARGET qsp PROPERTY C_STANDARD 11)
 target_compile_definitions(qsp PRIVATE _JAVA)
+target_compile_definitions(qsp PRIVATE $<$<CONFIG:Debug>:MEMWATCH>)
 
 if (NOT ANDROID)
 	find_package(JNI)

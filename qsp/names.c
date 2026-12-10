@@ -15,7 +15,7 @@ static int qspNamesStaticCount = 0; /* never released: the empty name & register
 static int qspNamesCapacity = 0; /* has to be a power of 2 */
 static int *qspNamesSlots = 0; /* hash table by names, QSP_SLOTSCOUNT(qspNamesCapacity) slots */
 static int qspNamesFreeIndex = 1; /* search for a free entry starts here */
-int qspNamesGeneration = 0; /* current generation */
+static int qspNamesGeneration = 0; /* current generation */
 
 INLINE int *qspGetNameSlot(QSPString name, unsigned int nameHash);
 INLINE int *qspGetEmptyNameSlot(unsigned int nameHash);
@@ -223,19 +223,31 @@ void qspReleaseNamesGeneration(void)
     }
 }
 
-void qspInitNames(void)
+QSP_BOOL qspInitNames(void)
 {
     qspNamesCapacity = QSP_NAMESCAPACITY;
+    qspNamesSlots = (int *)malloc(QSP_SLOTSCOUNT(qspNamesCapacity) * sizeof(int));
+    if (!qspNamesSlots)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
     qspNames = (QSPName *)malloc(qspNamesCapacity * sizeof(QSPName));
+    if (!qspNames)
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        free(qspNamesSlots);
+        return QSP_FALSE;
+    }
+    memset(qspNamesSlots, 0, QSP_SLOTSCOUNT(qspNamesCapacity) * sizeof(int));
     qspNames->Name = qspNullString; /* 0 is the empty name */
     qspNames->NameHash = 0;
     qspNames->Generation = 0;
     qspNamesEntriesCount = 1;
     qspNamesStaticCount = 1;
-    qspNamesSlots = (int *)malloc(QSP_SLOTSCOUNT(qspNamesCapacity) * sizeof(int));
-    memset(qspNamesSlots, 0, QSP_SLOTSCOUNT(qspNamesCapacity) * sizeof(int));
     qspNamesFreeIndex = 1;
     qspNamesGeneration = 0;
+    return QSP_TRUE;
 }
 
 void qspTerminateNames(void)

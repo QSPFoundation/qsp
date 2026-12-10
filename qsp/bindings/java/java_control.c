@@ -373,6 +373,19 @@ jobject qspToJavaVarItem(JNIEnv *env, QSPVariant *value, QSPVariant *key)
     return jniVarItem;
 }
 
+INLINE void qspReleaseJavaReferences(JNIEnv *env)
+{
+    (*env)->DeleteGlobalRef(env, qspApiObject);
+    (*env)->DeleteGlobalRef(env, qspApiClass);
+    (*env)->DeleteGlobalRef(env, qspListItemClass);
+    (*env)->DeleteGlobalRef(env, qspObjectItemClass);
+    (*env)->DeleteGlobalRef(env, qspStringClass);
+    (*env)->DeleteGlobalRef(env, qspVariantClass);
+    (*env)->DeleteGlobalRef(env, qspVarItemClass);
+    (*env)->DeleteGlobalRef(env, qspExecutionStateClass);
+    (*env)->DeleteGlobalRef(env, qspErrorInfoClass);
+}
+
 /* ------------------------------------------------------------ */
 /* Debugger */
 
@@ -534,7 +547,11 @@ JNIEXPORT jobjectArray JNICALL Java_com_libqsp_jni_QSPLib_getObjects(JNIEnv *env
     }
     for (i = 0; i < qspCurObjsCount; ++i)
     {
-        if (!qspGetObjectInfoByIndex(i, &obj)) break;
+        if (!qspGetObjectInfoByIndex(i, &obj))
+        {
+            (*env)->DeleteLocalRef(env, res);
+            return 0;
+        }
         item = qspToJavaObjectItem(env, obj.Name, obj.Title, obj.Image);
         if (!item)
         {
@@ -866,12 +883,11 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_loadGameWorldFromFD(JNIEnv
     return res;
 }
 /* Including a game file from FileDescriptor */
-JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromFD(JNIEnv *env, jobject api, jstring file, jint fileDescriptor)
+JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromFD(JNIEnv *env, jobject api, jint fileDescriptor)
 {
     FILE *f;
     int nativeFd;
     QSP_BOOL res;
-    QSPString fileName;
     if (fileDescriptor < 0) return QSP_FALSE;
     nativeFd = dup(fileDescriptor);
     if (nativeFd < 0) return QSP_FALSE;
@@ -881,13 +897,7 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromFD(JNI
         return QSP_FALSE;
     }
     qspPrepareExecution(QSP_FALSE);
-    if (!qspFromJavaString(env, file, &fileName))
-    {
-        fclose(f);
-        return QSP_FALSE;
-    }
-    res = qspIncludeQuestFromFILE(fileName, f);
-    qspFreeString(&fileName);
+    res = qspIncludeQuestFromFILE(f);
     fclose(f);
     return res;
 }
@@ -944,39 +954,40 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_loadGameWorldFromData(JNIE
     jint dataSize;
     jbyte *arrayData;
     qspPrepareExecution(QSP_FALSE);
-    dataSize = (*env)->GetArrayLength(env, data);
     arrayData = (*env)->GetByteArrayElements(env, data, 0);
     if (!arrayData)
     {
         qspSetError(QSP_ERR_MEMORY);
         return QSP_FALSE;
     }
+    dataSize = (*env)->GetArrayLength(env, data);
     res = qspOpenGame(arrayData, dataSize);
     (*env)->ReleaseByteArrayElements(env, data, arrayData, JNI_ABORT);
     return res;
 }
 /* Include a game file from data */
-JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromData(JNIEnv *env, jobject api, jstring file, jbyteArray data)
+JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_includeGameWorldFromData(JNIEnv *env, jobject api, jbyteArray data)
 {
     QSP_BOOL res;
     jint dataSize;
     jbyte *arrayData;
-    QSPString fileName;
     qspPrepareExecution(QSP_FALSE);
-    if (!qspFromJavaString(env, file, &fileName))
-        return QSP_FALSE;
-    dataSize = (*env)->GetArrayLength(env, data);
     arrayData = (*env)->GetByteArrayElements(env, data, 0);
     if (!arrayData)
     {
         qspSetError(QSP_ERR_MEMORY);
-        qspFreeString(&fileName);
         return QSP_FALSE;
     }
-    res = qspIncludeGame(fileName, arrayData, dataSize);
-    qspFreeString(&fileName);
+    dataSize = (*env)->GetArrayLength(env, data);
+    res = qspIncludeGame(arrayData, dataSize);
     (*env)->ReleaseByteArrayElements(env, data, arrayData, JNI_ABORT);
     return res;
+}
+/* Remove game data included by the host */
+JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_removeIncludedGameWorld(JNIEnv *env, jobject api)
+{
+    qspPrepareExecution(QSP_FALSE);
+    qspRemoveIncludedGames(-1, -1);
 }
 /* Save game state to a buffer */
 JNIEXPORT jbyteArray JNICALL Java_com_libqsp_jni_QSPLib_saveGameAsData(JNIEnv *env, jobject api, jboolean toRefreshUI)
@@ -1038,13 +1049,13 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_openSavedGameFromData(JNIE
     jint dataSize;
     jbyte *arrayData;
     qspPrepareExecution(QSP_FALSE);
-    dataSize = (*env)->GetArrayLength(env, data);
     arrayData = (*env)->GetByteArrayElements(env, data, 0);
     if (!arrayData)
     {
         qspSetError(QSP_ERR_MEMORY);
         return JNI_FALSE;
     }
+    dataSize = (*env)->GetArrayLength(env, data);
     res = qspOpenGameStatus(arrayData, dataSize);
     (*env)->ReleaseByteArrayElements(env, data, arrayData, JNI_ABORT);
     if (!res) return JNI_FALSE;
@@ -1063,46 +1074,44 @@ JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_restartGame(JNIEnv *env, j
 }
 /* ------------------------------------------------------------ */
 /* Initialization of the engine */
-JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject api, jint seed)
+JNIEXPORT jboolean JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject api, jint seed)
 {
     jclass clazz;
-
-    qspInitRuntime((unsigned int)seed);
 
     /* Get JVM references */
     (*env)->GetJavaVM(env, &qspJvm);
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspApiClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspApiClass) return;
+    if (!qspApiClass) return JNI_FALSE;
     qspApiObject = (jobject)(*env)->NewGlobalRef(env, api);
-    if (!qspApiObject) return;
+    if (!qspApiObject) return JNI_FALSE;
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$ListItem");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspListItemClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspListItemClass) return;
+    if (!qspListItemClass) return JNI_FALSE;
     qspListItemNameField = (*env)->GetFieldID(env, qspListItemClass, "name", "Ljava/lang/String;");
     qspListItemImageField = (*env)->GetFieldID(env, qspListItemClass, "image", "Ljava/lang/String;");
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$ObjectItem");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspObjectItemClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspObjectItemClass) return;
+    if (!qspObjectItemClass) return JNI_FALSE;
     qspObjectItemNameField = (*env)->GetFieldID(env, qspObjectItemClass, "name", "Ljava/lang/String;");
     qspObjectItemTitleField = (*env)->GetFieldID(env, qspObjectItemClass, "title", "Ljava/lang/String;");
     qspObjectItemImageField = (*env)->GetFieldID(env, qspObjectItemClass, "image", "Ljava/lang/String;");
 
     clazz = (*env)->FindClass(env, "java/lang/String");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspStringClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspStringClass) return;
+    if (!qspStringClass) return JNI_FALSE;
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$Variant");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspVariantClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspVariantClass) return;
+    if (!qspVariantClass) return JNI_FALSE;
     qspVariantTypeField = (*env)->GetFieldID(env, qspVariantClass, "type", "I");
     qspVariantNumField = (*env)->GetFieldID(env, qspVariantClass, "num", "J");
     qspVariantStrField = (*env)->GetFieldID(env, qspVariantClass, "str", "Ljava/lang/String;");
@@ -1110,21 +1119,27 @@ JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject api,
     qspVariantNamesField = (*env)->GetFieldID(env, qspVariantClass, "names", "[Ljava/lang/String;");
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$VarItem");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspVarItemClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspVarItemClass) return;
+    if (!qspVarItemClass) return JNI_FALSE;
     qspVarItemValueField = (*env)->GetFieldID(env, qspVarItemClass, "value", "Lcom/libqsp/jni/QSPLib$Variant;");
     qspVarItemKeyField = (*env)->GetFieldID(env, qspVarItemClass, "key", "Lcom/libqsp/jni/QSPLib$Variant;");
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$ExecutionState");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspExecutionStateClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspExecutionStateClass) return;
+    if (!qspExecutionStateClass) return JNI_FALSE;
 
     clazz = (*env)->FindClass(env, "com/libqsp/jni/QSPLib$ErrorInfo");
-    if (!clazz) return;
+    if (!clazz) return JNI_FALSE;
     qspErrorInfoClass = (jclass)(*env)->NewGlobalRef(env, clazz);
-    if (!qspErrorInfoClass) return;
+    if (!qspErrorInfoClass) return JNI_FALSE;
+
+    if (!qspInitRuntime((unsigned int)seed))
+    {
+        qspReleaseJavaReferences(env);
+        return JNI_FALSE;
+    }
 
     /* Get references to callbacks */
     qspSetCallback(QSP_CALL_DEBUG, (*env)->GetMethodID(env, qspApiClass, "onDebug", "(Ljava/lang/String;)V"));
@@ -1149,22 +1164,14 @@ JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_init(JNIEnv *env, jobject api,
     qspSetCallback(QSP_CALL_GETMSCOUNT, (*env)->GetMethodID(env, qspApiClass, "onGetMsCount", "()I"));
     qspSetCallback(QSP_CALL_INPUTBOX, (*env)->GetMethodID(env, qspApiClass, "onInputBox", "(Ljava/lang/String;)Ljava/lang/String;"));
     qspSetCallback(QSP_CALL_VERSION, (*env)->GetMethodID(env, qspApiClass, "onVersion", "(Ljava/lang/String;)Ljava/lang/String;"));
+
+    return JNI_TRUE;
 }
 /* Deallocate all resources */
 JNIEXPORT void JNICALL Java_com_libqsp_jni_QSPLib_terminate(JNIEnv *env, jobject api)
 {
     qspTerminateRuntime();
-
-    /* Release references */
-    (*env)->DeleteGlobalRef(env, qspApiObject);
-    (*env)->DeleteGlobalRef(env, qspApiClass);
-    (*env)->DeleteGlobalRef(env, qspListItemClass);
-    (*env)->DeleteGlobalRef(env, qspObjectItemClass);
-    (*env)->DeleteGlobalRef(env, qspStringClass);
-    (*env)->DeleteGlobalRef(env, qspVariantClass);
-    (*env)->DeleteGlobalRef(env, qspVarItemClass);
-    (*env)->DeleteGlobalRef(env, qspExecutionStateClass);
-    (*env)->DeleteGlobalRef(env, qspErrorInfoClass);
+    qspReleaseJavaReferences(env);
 }
 
 #endif

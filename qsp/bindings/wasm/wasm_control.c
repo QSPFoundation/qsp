@@ -419,10 +419,16 @@ QSP_BOOL QSPLoadGameWorldFromData(const void *data, int dataSize)
     return qspOpenGame((void *)data, dataSize);
 }
 
-QSP_BOOL QSPIncludeGameWorldFromData(QSP_CHAR *file, const void *data, int dataSize)
+QSP_BOOL QSPIncludeGameWorldFromData(const void *data, int dataSize)
 {
     qspPrepareExecution(QSP_FALSE);
-    return qspIncludeGame(qspStringFromC(file), (void *)data, dataSize);
+    return qspIncludeGame((void *)data, dataSize);
+}
+
+void QSPRemoveIncludedGameWorld(void)
+{
+    qspPrepareExecution(QSP_FALSE);
+    qspRemoveIncludedGames(-1, -1);
 }
 
 QSP_BOOL QSPSaveGameAsData(void *buf, int *bufSize, QSP_BOOL toRefreshUI)
@@ -466,20 +472,14 @@ QSP_BOOL QSPRestartGame(QSP_BOOL toRefreshUI)
     return QSP_TRUE;
 }
 
-void QSPInit(unsigned int seed)
+QSP_BOOL QSPInit(unsigned int seed)
 {
-#ifdef _DEBUG
-    mwInit();
-#endif
-    qspInitRuntime(seed);
+    return qspInitRuntime(seed);
 }
 
 void QSPTerminate(void)
 {
     qspTerminateRuntime();
-#ifdef _DEBUG
-    mwTerm();
-#endif
 }
 
 #ifdef QSP_WASM_ASAN

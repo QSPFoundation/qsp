@@ -25,7 +25,7 @@
     {
         QSPString Name;
         int NameIndex;
-        int FileIndex; /* -1 for the main game */
+        int FileIndex; /* -1 for the main game or host-included file */
         QSPString Desc; /* base description */
         QSPCodeBlock *OnVisitCode; /* location code */
         QSPLocAct *Actions; /* base actions */
@@ -43,10 +43,10 @@
     extern int qspCurCallDepth;
 
     /* External functions */
-    void qspInitWorld(void);
+    QSP_BOOL qspInitWorld(void);
     void qspTerminateWorld(void);
     void qspTruncateWorld(int locsCount);
-    void qspRemoveIncFileLocations(int fileIndex);
+    void qspRemoveIncludedGames(int minFileIndex, int maxFileIndex);
     void qspFreeLocation(QSPLocation *loc);
     QSP_BOOL qspAddLocation(QSPString name, QSPLocation **res);
     QSP_BOOL qspGetLocNameIndex(QSPString name, QSP_BOOL toIntern, int *res);

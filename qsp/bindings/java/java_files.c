@@ -30,7 +30,7 @@ QSP_BOOL qspOpenQuestFromFILE(FILE *f)
     return res;
 }
 
-QSP_BOOL qspIncludeQuestFromFILE(QSPString file, FILE *f)
+QSP_BOOL qspIncludeQuestFromFILE(FILE *f)
 {
     QSP_BOOL res;
     void *buf;
@@ -50,7 +50,7 @@ QSP_BOOL qspIncludeQuestFromFILE(QSPString file, FILE *f)
     }
     fseek(f, 0, SEEK_SET);
     fread(buf, 1, fileSize, f);
-    res = qspIncludeGame(file, buf, fileSize);
+    res = qspIncludeGame(buf, fileSize);
     free(buf);
     return res;
 }

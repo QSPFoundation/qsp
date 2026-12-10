@@ -6,6 +6,8 @@ target_sources(qsp PRIVATE
 	qsp_default.h
 )
 
+target_compile_definitions(qsp PRIVATE $<$<CONFIG:Debug>:MEMWATCH>)
+
 generate_export_header(qsp
 	BASE_NAME Qsp
 	EXPORT_MACRO_NAME QSP_EXTERN

@@ -17,10 +17,14 @@
 #include "../../objects.h"
 #include "../../text.h"
 
+static int qspOldFullRefreshCount = 0;
+
 void qspInitCallbacks(void)
 {
     int i;
     qspIsInCallback = QSP_FALSE;
+    qspRequestedIncFile = qspNullString;
+    qspOldFullRefreshCount = 0;
     for (i = 0; i < QSP_CALL_DUMMY; ++i)
         qspCallbacks[i] = 0;
 }
@@ -63,12 +67,11 @@ void qspCallRefreshInt(QSP_BOOL isForced)
     /* Refresh UI to show the latest state */
     if (qspCallbacks[QSP_CALL_REFRESHINT])
     {
-        static int oldFullRefreshCount = 0;
         QSPCallState state;
         qspPrepareCallback(&state, QSP_FALSE);
-        if (qspFullRefreshCount != oldFullRefreshCount)
+        if (qspFullRefreshCount != qspOldFullRefreshCount)
         {
-            oldFullRefreshCount = qspFullRefreshCount;
+            qspOldFullRefreshCount = qspFullRefreshCount;
             qspCallbacks[QSP_CALL_REFRESHINT](isForced, QSP_TRUE);
         }
         else
@@ -120,6 +123,7 @@ void qspCallIncludeGame(QSPString file)
     {
         QSPCallState state;
         qspPrepareCallback(&state, QSP_FALSE);
+        qspRequestedIncFile = file;
         qspCallbacks[QSP_CALL_INCLUDEGAME](file);
         qspFinalizeCallback(&state, QSP_FALSE);
     }

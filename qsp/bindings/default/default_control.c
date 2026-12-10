@@ -471,10 +471,16 @@ QSP_BOOL QSPLoadGameWorldFromData(const void *data, int dataSize)
     return qspOpenGame((void *)data, dataSize);
 }
 /* Include a game file from data */
-QSP_BOOL QSPIncludeGameWorldFromData(QSPString file, const void *data, int dataSize)
+QSP_BOOL QSPIncludeGameWorldFromData(const void *data, int dataSize)
 {
     qspPrepareExecution(QSP_FALSE);
-    return qspIncludeGame(file, (void *)data, dataSize);
+    return qspIncludeGame((void *)data, dataSize);
+}
+/* Remove the game data included by the host */
+void QSPRemoveIncludedGameWorld(void)
+{
+    qspPrepareExecution(QSP_FALSE);
+    qspRemoveIncludedGames(-1, -1);
 }
 /* Save game state to a buffer */
 QSP_BOOL QSPSaveGameAsData(void *buf, int *bufSize, QSP_BOOL toRefreshUI)
@@ -526,18 +532,25 @@ void QSPSetCallback(int type, QSP_CALLBACK func)
 }
 /* ------------------------------------------------------------ */
 /* Initialization of the engine */
-void QSPInit(unsigned int seed)
+QSP_BOOL QSPInit(unsigned int seed)
 {
-#ifdef _DEBUG
+#ifdef MEMWATCH
     mwInit();
 #endif
-    qspInitRuntime(seed);
+    if (!qspInitRuntime(seed))
+    {
+#ifdef MEMWATCH
+        mwTerm();
+#endif
+        return QSP_FALSE;
+    }
+    return QSP_TRUE;
 }
 /* Deallocate all resources */
 void QSPTerminate(void)
 {
     qspTerminateRuntime();
-#ifdef _DEBUG
+#ifdef MEMWATCH
     mwTerm();
 #endif
 }

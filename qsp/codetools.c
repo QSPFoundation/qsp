@@ -928,19 +928,12 @@ QSP_BOOL qspCollectLabels(QSPLineOfCode *lines, int linesCount, QSPCodeLabel **l
             name.Str += QSP_STATIC_LEN(QSP_LABEL);
             delimPos = qspDelimPos(name, QSP_STATDELIM_CHAR);
             if (delimPos) name.End = delimPos;
-            if (!qspCopyToNewText(qspDelSpc(name), &name))
-            {
-                qspFreeLabels(foundLabels, labelsCount);
-                return QSP_FALSE;
-            }
-            qspUpperStr(&name);
             if (labelsCount >= labelsCapacity)
             {
                 newCapacity = (size_t)labelsCount + 4;
                 if (newCapacity > QSP_MAX_ITEMS(QSPCodeLabel))
                 {
                     qspSetError(QSP_ERR_MEMORY);
-                    qspFreeString(&name);
                     qspFreeLabels(foundLabels, labelsCount);
                     return QSP_FALSE;
                 }
@@ -948,13 +941,18 @@ QSP_BOOL qspCollectLabels(QSPLineOfCode *lines, int linesCount, QSPCodeLabel **l
                 if (!newLabels)
                 {
                     qspSetError(QSP_ERR_MEMORY);
-                    qspFreeString(&name);
                     qspFreeLabels(foundLabels, labelsCount);
                     return QSP_FALSE;
                 }
                 foundLabels = newLabels;
                 labelsCapacity = (int)newCapacity;
             }
+            if (!qspCopyToNewText(qspDelSpc(name), &name))
+            {
+                qspFreeLabels(foundLabels, labelsCount);
+                return QSP_FALSE;
+            }
+            qspUpperStr(&name);
             foundLabels[labelsCount].Name = name;
             foundLabels[labelsCount].LineIndex = i;
             ++labelsCount;

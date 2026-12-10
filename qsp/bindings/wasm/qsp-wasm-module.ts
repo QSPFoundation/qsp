@@ -116,7 +116,7 @@ export interface QspWasmModule {
     opts: { async: true },
   ): Promise<number>;
 
-  _QSPInit(seed: number): void;
+  _QSPInit(seed: number): Bool;
   _QSPTerminate(): void;
   _QSPGetVersion(res: StringPtr): void;
   _QSPGetCompiledDateTime(res: StringPtr): void;
@@ -182,7 +182,8 @@ export interface QspWasmModule {
   _QSPGetErrorDesc(errorNum: number, res: StringPtr): void;
 
   _QSPLoadGameWorldFromData(data: BufferPtr, size: number): Bool;
-  _QSPIncludeGameWorldFromData(file: CharsPtr, data: BufferPtr, size: number): Bool;
+  _QSPIncludeGameWorldFromData(data: BufferPtr, size: number): Bool;
+  _QSPRemoveIncludedGameWorld(): void;
   _QSPSaveGameAsData(buf: BufferPtr, size: IntPtr, toRefreshUI: Bool): Bool; // size: in/out
   _QSPOpenSavedGameFromData(data: BufferPtr, size: number, toRefreshUI: Bool): Bool;
   _QSPRestartGame(toRefreshUI: Bool): Bool;

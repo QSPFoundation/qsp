@@ -212,18 +212,16 @@ void qspStatementSinglelineAddAct(QSPLineOfCode *line, int statPos, int endPos)
 {
     QSPVariant args[2];
     QSP_TINYINT argsCount;
+    QSPCachedStat *stat;
     QSPCachedAct *act;
     int oldLocationState;
-    QSPCachedStat *stat = line->Stats + statPos;
     if (statPos == endPos - 1)
     {
         qspSetError(QSP_ERR_CODENOTFOUND);
         return;
     }
+    stat = line->Stats + statPos;
     act = stat->Data.Act;
-    oldLocationState = qspLocationState;
-    argsCount = qspGetStatArgs(stat->Stat, act->Args, act->ArgsCount, args);
-    if (qspLocationState != oldLocationState) return;
     if (!act->OnPressCode)
     {
         QSP_CHAR *firstPos, *lastPos;
@@ -233,11 +231,11 @@ void qspStatementSinglelineAddAct(QSPLineOfCode *line, int statPos, int endPos)
         if (qspIsCharAtPos(line->Str, lastPos, QSP_COLONDELIM_CHAR))
             lastPos += QSP_STATIC_LEN(QSP_COLONDELIM); /* include the last colon */
         if (!qspNewCodeBlockFromLine(qspStringFromPair(firstPos, lastPos), line->LineNum, codeFlags, &act->OnPressCode))
-        {
-            qspFreeVariants(args, argsCount);
             return;
-        }
     }
+    oldLocationState = qspLocationState;
+    argsCount = qspGetStatArgs(stat->Stat, act->Args, act->ArgsCount, args);
+    if (qspLocationState != oldLocationState) return;
     if (argsCount == 2 && qspIsAnyString(QSP_STR(args[1])))
         qspAddAction(QSP_STR(args[0]), QSP_STR(args[1]), act->OnPressCode, 0, 1);
     else

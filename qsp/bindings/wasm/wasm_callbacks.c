@@ -44,9 +44,13 @@ void qspWasmHostVersion(const QSP_CHAR *param, int bytes, QSP_CHAR *buffer, int 
 
 #define QSP_WASM_STRBYTES(s) ((int)(((s).End - (s).Str) * sizeof(QSP_CHAR)))
 
+static int qspOldFullRefreshCount = 0;
+
 void qspInitCallbacks(void)
 {
     qspIsInCallback = QSP_FALSE;
+    qspRequestedIncFile = qspNullString;
+    qspOldFullRefreshCount = 0;
 }
 
 void qspCallDebug(QSPString str)
@@ -74,12 +78,11 @@ void qspCallSetTimer(int msecs)
 
 void qspCallRefreshInt(QSP_BOOL isForced)
 {
-    static int oldFullRefreshCount = 0;
     QSPCallState state;
     qspPrepareCallback(&state, QSP_FALSE);
-    if (qspFullRefreshCount != oldFullRefreshCount)
+    if (qspFullRefreshCount != qspOldFullRefreshCount)
     {
-        oldFullRefreshCount = qspFullRefreshCount;
+        qspOldFullRefreshCount = qspFullRefreshCount;
         qspWasmHostRefreshInt(isForced, QSP_TRUE);
     }
     else
@@ -115,6 +118,7 @@ void qspCallIncludeGame(QSPString file)
 {
     QSPCallState state;
     qspPrepareCallback(&state, QSP_FALSE);
+    qspRequestedIncFile = file;
     qspWasmHostIncludeGame(file.Str, QSP_WASM_STRBYTES(file));
     qspFinalizeCallback(&state, QSP_FALSE);
 }
