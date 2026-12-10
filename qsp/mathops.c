@@ -993,12 +993,10 @@ INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExp *expression, QSPString 
                     break;
                 }
                 qspSkipSpaces(&s);
-                if (levels[opSp].OpCode == QSP_OP_RECORD && !qspIsEmpty(s) &&
-                    (qspIsInClass(*s.Str, QSP_CHAR_QUOT) || *s.Str == QSP_FIELDVALUEDELIM_CHAR)) /* a field name */
+                if (levels[opSp].OpCode == QSP_OP_RECORD && qspParseChar(&s, QSP_FIELDVALUEDELIM_CHAR)) /* a field name */
                 {
-                    s.Str = name.Str; /* field parser reads the name with prefix/quotes */
-                    if (!qspParseRecordName(&s, &field, &code)) break;
-                    if (!qspAppendRecordFieldToCompiled(expression, levels + opSp, &field, code)) break;
+                    if (!qspInitPlainField(&field, name)) break;
+                    if (!qspAppendRecordFieldToCompiled(expression, levels + opSp, &field, qspNullString)) break;
                 }
                 else
                 {
@@ -1031,6 +1029,12 @@ INLINE QSP_BOOL qspAppendExpressionToCompiled(QSPMathExp *expression, QSPString 
                             qspSetError(QSP_ERR_BRACKETNOTFOUND);
                             break;
                         }
+                    }
+                    else if (levels[opSp].OpCode == QSP_OP_RECORD && !qspIsEmpty(s) && qspIsInClass(*s.Str, QSP_CHAR_QUOT))
+                    {
+                        s.Str = name.Str; /* field parser reads the name with prefix/quotes */
+                        if (!qspParseRecordName(&s, &field, &code)) break;
+                        if (!qspAppendRecordFieldToCompiled(expression, levels + opSp, &field, code)) break;
                     }
                     else
                     {
