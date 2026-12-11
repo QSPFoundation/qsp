@@ -22,7 +22,7 @@ $ver = $QSPVER('platform')
 $ver = $QSPVER
 @run
 @expect-event version
-@expect $ver => '5.9.6'
+@expect-version $ver
 
 @test $CURLOC
 @src

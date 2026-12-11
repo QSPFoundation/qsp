@@ -1,3 +1,10 @@
+/* Copyright (C) 2026 QSP Foundation */
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 /*
  * Test runner for qsp.
  *
@@ -5,8 +12,6 @@
  * builds a game from qsps-like text, executes commands, records the
  * callbacks of the engine as events and checks the state of the engine.
  * See tests/README.md for the description of the format.
- *
- * Ported from the runner of qsp-legacy and adapted to the 5.9 API.
  */
 
 #include <limits.h>
@@ -696,7 +701,7 @@ static void addCurCodeEvents(void)
 
 static void cbDebug(QSPString str)
 {
-    /* debug LOCATION:LINE:ACTION CODE */
+    /* debug LOCATION:LINE:LOCAL:ACTION CODE */
     StrBuf sb = {0};
     sbAdd(&sb, "debug ");
     addCurState(&sb);
@@ -708,29 +713,13 @@ static void cbDebug(QSPString str)
 
 static void formatVariant(StrBuf *sb, const QSPVariant *v);
 
-static const char *withoutTypePrefix(const char *name)
-{
-    return (*name == '$' || *name == '#' || *name == '%' ? name + 1 : name);
-}
-
-/* Reads an item with QSPGetVarValue, a type prefix of the name gives the typed view of the value;
-   with withKey set, the key of the item is added as " key KEY" */
+/* Reads an item with QSPGetVarValue; with withKey set, the key of the item is added as " key KEY" */
 static void readItem(StrBuf *sb, const char *name, int index, int withKey)
 {
-    QSPVariant value, key, empty;
-    QSP_CHAR *qName = toQsp(withoutTypePrefix(name));
+    QSPVariant value, key;
+    QSP_CHAR *qName = toQsp(name);
     QSPGetVarValue(QSPStringFromC(qName), index, &value, &key);
-    memset(&empty, 0, sizeof(empty));
-    switch (*name)
-    {
-    case '$': empty.Type = QSP_TYPE_STR; break;
-    case '#': empty.Type = QSP_TYPE_NUM; break;
-    case '%': empty.Type = QSP_TYPE_TUPLE; break;
-    }
-    if (QSP_ISDEF(empty.Type) && QSP_BASETYPE(value.Type) != empty.Type)
-        formatVariant(sb, &empty);
-    else
-        formatVariant(sb, &value);
+    formatVariant(sb, &value);
     if (withKey && QSP_ISDEF(key.Type))
     {
         sbAdd(sb, " key ");
@@ -1268,7 +1257,11 @@ static int parseLiteral(const char **str, StrBuf *out)
         ++s;
         while (1)
         {
-            if (!*s) return 0;
+            if (!*s)
+            {
+                free(text.Data);
+                return 0;
+            }
             if (*s == '\'')
             {
                 if (s[1] != '\'') break;
@@ -1446,16 +1439,20 @@ static void resetEngine(void)
 static void finishTest(void)
 {
     if (!T.TestName) return;
-    if (!T.IsSkipped) checkNoPendingError();
     if (T.IsSkipped)
         ++T.Skipped;
-    else if (T.IsFailed)
-    {
-        dumpEvents();
-        ++T.Failed;
-    }
     else
-        ++T.Passed;
+    {
+        checkNoPendingError();
+        if (T.IsGameDirty) fail("the game is defined but never loaded");
+        if (T.IsFailed)
+        {
+            dumpEvents();
+            ++T.Failed;
+        }
+        else
+            ++T.Passed;
+    }
     free(T.TestName);
     T.TestName = 0;
 }
@@ -1654,7 +1651,7 @@ static void expectSize(const char *arg)
         fail("expected '@expect-size NAME N'");
     else
     {
-        QSP_CHAR *qName = toQsp(withoutTypePrefix(name));
+        QSP_CHAR *qName = toQsp(name);
         int count;
         QSPGetVarValuesCount(QSPStringFromC(qName), &count);
         if (count != n) fail("%s: expected %ld items, got %d", name, n, count);
@@ -1686,7 +1683,7 @@ static void expectIndex(const char *arg)
         }
         else
         {
-            QSP_CHAR *qName = toQsp(withoutTypePrefix(name));
+            QSP_CHAR *qName = toQsp(name);
             int index;
             QSPGetVarIndexByKey(QSPStringFromC(qName), value, &index);
             killResult();
@@ -1797,6 +1794,25 @@ static void expectCalc(const char *arg, int isNumeric)
     }
     free(actual.Data);
     free(expected.Data);
+}
+
+/* @expect-version EXPR: QSPGetVersion */
+static void expectVersion(const char *arg)
+{
+    char *expected;
+    StrBuf actual = {0};
+    if (!*arg)
+    {
+        fail("expected '@expect-version EXPR'");
+        return;
+    }
+    formatString(&actual, QSPGetVersion());
+    if (!evalExpr(arg, &expected))
+        fail("%s: evaluation failed with %s", arg, expected);
+    else if (strcmp(sbStr(&actual), expected))
+        fail("version: expected %s, got %s", expected, sbStr(&actual));
+    free(expected);
+    free(actual.Data);
 }
 
 /* @expect-error-desc NAME TEXT: QSPGetErrorDesc */
@@ -1944,11 +1960,23 @@ static void runCall(const char *name, const char *arg)
     else if (!strcmp(name, "@user-input"))
         afterCall(QSPExecUserInput(QSP_TRUE));
     else if (!strcmp(name, "@select-act"))
-        afterCall(QSPSetSelActionIndex(atoi(arg), QSP_TRUE));
+    {
+        long n;
+        if (!parseInteger(arg, &n, 0))
+            fail("expected '@select-act N'");
+        else
+            afterCall(QSPSetSelActionIndex((int)n, QSP_TRUE));
+    }
     else if (!strcmp(name, "@exec-act"))
         afterCall(QSPExecuteSelActionCode(QSP_TRUE));
     else if (!strcmp(name, "@select-obj"))
-        afterCall(QSPSetSelObjectIndex(atoi(arg), QSP_TRUE));
+    {
+        long n;
+        if (!parseInteger(arg, &n, 0))
+            fail("expected '@select-obj N'");
+        else
+            afterCall(QSPSetSelObjectIndex((int)n, QSP_TRUE));
+    }
     else if (!strcmp(name, "@restart"))
         afterCall(QSPRestartGame(QSP_TRUE));
     free(qStr);
@@ -2047,17 +2075,23 @@ static void runCommand(const char *line, char **block, int blockCount)
             addReply(&T.VersionReplies, &T.VersionRepliesCount, value);
         else if ((value = command(arg, "menu")))
         {
-            if (T.MenuRepliesCount == (int)(sizeof(T.MenuReplies) / sizeof(T.MenuReplies[0])))
+            long n;
+            if (!parseInteger(value, &n, 0))
+                fail("expected '@reply menu N'");
+            else if (T.MenuRepliesCount == (int)(sizeof(T.MenuReplies) / sizeof(T.MenuReplies[0])))
                 fail("too many menu replies");
             else
-                T.MenuReplies[T.MenuRepliesCount++] = atoi(value);
+                T.MenuReplies[T.MenuRepliesCount++] = (int)n;
         }
         else if ((value = command(arg, "isplay")))
         {
-            if (T.IsPlayRepliesCount == (int)(sizeof(T.IsPlayReplies) / sizeof(T.IsPlayReplies[0])))
+            long n;
+            if (!parseInteger(value, &n, 0))
+                fail("expected '@reply isplay 0/1'");
+            else if (T.IsPlayRepliesCount == (int)(sizeof(T.IsPlayReplies) / sizeof(T.IsPlayReplies[0])))
                 fail("too many isplay replies");
             else
-                T.IsPlayReplies[T.IsPlayRepliesCount++] = atoi(value);
+                T.IsPlayReplies[T.IsPlayRepliesCount++] = (int)n;
         }
         else
             fail("unknown reply '%s'", arg);
@@ -2183,7 +2217,13 @@ static void runCommand(const char *line, char **block, int blockCount)
             T.IsMsgCodeWatched = 1;
     }
     else if ((arg = command(line, "@debug")))
-        QSPEnableDebugMode(atoi(arg) != 0);
+    {
+        long isOn;
+        if (!parseInteger(arg, &isOn, 0))
+            fail("expected '@debug 0/1'");
+        else
+            QSPEnableDebugMode(isOn != 0);
+    }
     else if ((arg = command(line, "@clear-events")))
         clearEvents();
     /* Expectations: "@expect" checks a value, the other checks have their own commands,
@@ -2266,7 +2306,7 @@ static void runCommand(const char *line, char **block, int blockCount)
     else if ((arg = command(line, "@expect-calc-num")))
         expectCalc(arg, 1);
     else if ((arg = command(line, "@expect-version")))
-        expectText("version", QSPGetVersion(), arg);
+        expectVersion(arg);
     else if ((arg = command(line, "@expect-error-desc")))
         expectErrorDesc(arg);
     else if ((arg = command(line, "@expect-size")))
@@ -2284,7 +2324,7 @@ static void runCommand(const char *line, char **block, int blockCount)
         StrBuf sb = {0};
         addCurState(&sb);
         if (!*arg)
-            fail("expected '@expect-state LOCATION:LINE:ACTION'");
+            fail("expected '@expect-state LOCATION:LINE:LOCAL:ACTION'");
         else if (strcmp(sbStr(&sb), arg))
             fail("execution state: expected '%s', got '%s'", arg, sbStr(&sb));
         free(sb.Data);

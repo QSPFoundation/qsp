@@ -90,22 +90,25 @@ test[2] = 1
 @expect-item test 0 => ?
 @expect-item test 5 => ?
 
-@test type prefix: should convert value to the prefix type
+// wasm: "should convert value to the prefix type" ('' for $test, [] for %test, 0 for #s): the typed view
+// belongs to the wrapper, the API of the engine ignores a type prefix of the name
+@test type prefix: the stored value is read whatever the prefix of the name
 @src
 test = 254 & $s = 'abc'
 @run
 @expect-item #test 0 => 254
-@expect-item $test 0 => ''
-@expect-item %test 0 => []
-@expect-item #s 0 => 0
+@expect-item $test 0 => 254
+@expect-item %test 0 => 254
+@expect-item #s 0 => 'abc'
 @expect-item $s 0 => 'abc'
 
-@test type prefix: should return empty values of the prefix type for missing values
+// wasm: "should return empty values of the prefix type for missing values" (0, '', []), see above
+@test type prefix: a missing value is undefined whatever the prefix of the name
 @src
 @run
-@expect-item #missing 0 => 0
-@expect-item $missing 0 => ''
-@expect-item %missing 0 => []
+@expect-item #missing 0 => ?
+@expect-item $missing 0 => ?
+@expect-item %missing 0 => ?
 
 @test keys: should read variable by tuple key
 @src
@@ -147,11 +150,12 @@ $test['a'] = 'first' & test[1, 2] = 2 & test[5] = 3
 @expect-item test 5 => 3
 @expect-item test 9 => ?
 
-@test keys: should read item value with the prefix type
+// wasm: "should read item value with the prefix type" ('' for $test), see the type prefix above
+@test keys: should read item value whatever the prefix of the name
 @src
 test['a'] = 254
 @run
-@expect-item $test 0 => '' key 'a'
+@expect-item $test 0 => 254 key 'a'
 
 @test records: reads the field names with the tuple
 @src

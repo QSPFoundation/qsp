@@ -25,14 +25,14 @@ $ver = $qspver('param')
 @expect $ver => ''
 
 @test should read version
-@expect-version 5.9.6
+@expect-version $qspver
+@expect $qspver <> '' => 1
 
 @test events without listeners: QSPGetVersion is the answer of $QSPVER without a listener
 @src
 $v = $qspver
 @run
-@expect $v => '5.9.6'
-@expect-version 5.9.6
+@expect-version $v
 
 // The evaluation of expressions: the code of the original beforeEach() is the location test
 

@@ -1,29 +1,29 @@
-# Tests of qsp
+# Tests of the QSP engine
 
 The tests are scenario files (`engine/*.qspt`) executed by a small runner
 (`runner/qsp_test_runner.c`) against the public API of the library
 (the default binding). Most of them are ported from
 [qsp-wasm-engine](https://github.com/QSPFoundation/qsp-wasm-engine/tree/main/tests/engine);
 where the expectation differs from the original test, the original is
-commented in place (`wasm: ...`) with the reason. The runner and the format
-come from the tests of qsp-legacy.
+commented in place (`wasm: ...`) with the reason.
 
 ## Building and running
 
 ```sh
-cmake -B build -DQSP_BUILD_TESTS=ON
+cmake -B build -DBUILD_TESTS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
 Every `.qspt` file is registered as a separate CTest test (`engine.<name>`).
-The runner can also be called directly: `build/tests/qsp-tests FILE.qspt...`.
+The runner can also be called directly: `build/tests/qsp-tests FILE.qspt...`
+(a shared build for Windows puts it next to the DLL: `build/qsp-tests.exe`).
 It prints the failed checks with the events recorded so far, and the
 summary `N passed, M failed, K skipped`; the exit code is non-zero if
 anything failed. The runner writes its files (`@save-file`) to the current
 directory.
 
-The tests require the default binding (`BUILD_JAVA=OFF`).
+The tests require the default binding (`BUILD_JAVA=OFF`, `BUILD_WASM=OFF`).
 
 ## Format of `.qspt` files
 
@@ -35,7 +35,8 @@ literal `@`, trailing empty lines and `//` lines are not part of the block.
 
 The engine is reinitialized (`QSPTerminate`/`QSPInit` with the seed 0)
 for every test; the game is built from the definitions and loaded right
-before the first action of the test.
+before the first action of the test. Definitions that are never loaded
+fail the test.
 
 ### Test and game definition
 
@@ -62,7 +63,7 @@ before the first action of the test.
 | `@calc-buffer N` | the size of the buffer of `QSPCalculateStrExpression` in characters with the final zero (32K by default) |
 | `@watch-msg-state` | every `MSG` callback also records the event `state curloc=LOC exec=LOCATION:LINE:LOCAL:ACTION` with `QSPGetCurLocation` & `QSPGetCurStateData` |
 | `@watch-msg-code` | every `MSG` callback also records the executing code (`QSPGetCurStateCode`) as the events `code NUM: CODE`, or `code none` for -1 |
-| `@watch-msg NAME` | every `MSG` callback also records the event `read NAME => VALUE`, the variable is read with `QSPGetVarValue` while the callback runs (`$NAME`, `#NAME`, `%NAME` give the typed view) |
+| `@watch-msg NAME` | every `MSG` callback also records the event `read NAME => VALUE`, the variable is read with `QSPGetVarValue` while the callback runs |
 
 ### Actions
 
@@ -110,11 +111,11 @@ without the prefix.
 | `@expect-count N PREFIX` | number of events starting with `PREFIX` |
 | `@expect-events` *(block)* | the exact list of recorded events |
 | `@expect-calc-str EXPR => VALUE` / `@expect-calc-num EXPR => VALUE` | `QSPCalculateStrExpression` / `QSPCalculateNumExpression` (they execute code like an action); `VALUE` is `?` when the call fails, an error of the engine is left pending |
-| `@expect-version TEXT` | `QSPGetVersion` |
+| `@expect-version EXPR` | `QSPGetVersion`, `EXPR` is a QSP expression: `$QSPVER` gives the version of the engine when the host doesn't reply |
 | `@expect-error-desc NAME TEXT` | `QSPGetErrorDesc` of the error `NAME` |
 | `@expect-size NAME N` | `QSPGetVarValuesCount` |
 | `@expect-index NAME KEY => N` | `QSPGetVarIndexByKey`, `KEY` is a QSP expression, `-1` when the key isn't found |
-| `@expect-item NAME INDEX => VALUE [key KEY]` | `QSPGetVarValue` of the item with its key (`key` is left out when the item has no key); a type prefix of the name gives the typed view of the value |
+| `@expect-item NAME INDEX => VALUE [key KEY]` | `QSPGetVarValue` of the item with its key (`key` is left out when the item has no key); the value is read as it is, the engine ignores a type prefix of the name |
 | `@expect-name NAME [TEXT]` | `QSPGetName` of `QSPGetNameIndex` without creating the name: the interned text, empty for a name the game never used |
 | `@expect-locs [a; b]` | `QSPGetLocationNames` |
 | `@expect-loc-acts LOC [a; b\|img]` | `QSPGetLocationActions`: the base actions of a location, `none` for a missing location |
