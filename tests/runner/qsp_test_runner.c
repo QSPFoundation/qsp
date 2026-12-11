@@ -456,8 +456,8 @@ static struct
     int MenuRepliesCount;
     int IsPlayReplies[64];
     int IsPlayRepliesCount;
-    long Clock; /* the time of the host in milliseconds, set by @clock */
-    long ClockReported; /* the time at the previous call of the callback */
+    int Clock; /* the time of the host in milliseconds, set by @clock */
+    int ClockReported; /* the time at the previous call of the callback */
     char **MsgWatches; /* variables read while the MSG callback runs */
     int MsgWatchesCount;
     int IsMsgStateWatched; /* the MSG callback records the current location & the execution state */
@@ -853,9 +853,9 @@ static int cbGetMsCount(void)
 {
     /* Not logged: the engine asks for the time all the time.
        The engine sums the results, so the callback returns the time passed since its previous call */
-    long passed = T.Clock - T.ClockReported;
+    int passed = T.Clock - T.ClockReported;
     T.ClockReported = T.Clock;
-    return (int)passed;
+    return passed;
 }
 
 static void cbInitGame(QSP_BOOL isNewGame)
@@ -1500,11 +1500,14 @@ static const char *command(const char *line, const char *name)
 }
 
 /* Parses a whole number: the rest of the text has to be empty, or separated with spaces if REST is given */
-static int parseInteger(const char *s, long *n, const char **rest)
+static int parseInteger(const char *s, int *n, const char **rest)
 {
     char *end;
+    long long num;
     if (!((*s >= '0' && *s <= '9') || ((*s == '-' || *s == '+') && s[1] >= '0' && s[1] <= '9'))) return 0;
-    *n = strtol(s, &end, 10);
+    num = strtoll(s, &end, 10);
+    if (num < INT_MIN || num > INT_MAX) return 0;
+    *n = (int)num;
     if (rest)
     {
         if (*end && *end != ' ' && *end != '\t') return 0;
@@ -1646,7 +1649,7 @@ static void expectSize(const char *arg)
 {
     const char *rest;
     char *name = takeWord(arg, &rest);
-    long n;
+    int n;
     if (!*name || !parseInteger(rest, &n, 0))
         fail("expected '@expect-size NAME N'");
     else
@@ -1654,7 +1657,7 @@ static void expectSize(const char *arg)
         QSP_CHAR *qName = toQsp(name);
         int count;
         QSPGetVarValuesCount(QSPStringFromC(qName), &count);
-        if (count != n) fail("%s: expected %ld items, got %d", name, n, count);
+        if (count != n) fail("%s: expected %d items, got %d", name, n, count);
         free(qName);
     }
     free(name);
@@ -1665,7 +1668,7 @@ static void expectIndex(const char *arg)
 {
     const char *rest, *sep = 0, *s;
     char *name = takeWord(arg, &rest), *key = 0, *errorText;
-    long n;
+    int n;
     QSPVariant value;
     for (s = rest; (s = strstr(s, " => ")); ++s) sep = s;
     if (!*name || !sep || sep == rest || !parseInteger(sep + 4, &n, 0))
@@ -1687,7 +1690,7 @@ static void expectIndex(const char *arg)
             int index;
             QSPGetVarIndexByKey(QSPStringFromC(qName), value, &index);
             killResult();
-            if (index != n) fail("%s[%s]: expected the index %ld, got %d", name, key, n, index);
+            if (index != n) fail("%s[%s]: expected the index %d, got %d", name, key, n, index);
             free(qName);
         }
     }
@@ -1700,7 +1703,7 @@ static void expectItem(const char *arg)
 {
     const char *rest, *literal;
     char *name = takeWord(arg, &rest);
-    long n;
+    int n;
     StrBuf expected = {0}, actual = {0};
     if (!*name || !parseInteger(rest, &n, &literal) || strncmp(literal, "=> ", 3))
         fail("expected '@expect-item NAME INDEX => VALUE [key KEY]'");
@@ -1720,9 +1723,9 @@ static void expectItem(const char *arg)
             fail("incorrect value '%s'", rest);
         else
         {
-            readItem(&actual, name, (int)n, 1);
+            readItem(&actual, name, n, 1);
             if (strcmp(sbStr(&actual), sbStr(&expected)))
-                fail("%s[%ld]: expected %s, got %s", name, n, sbStr(&expected), sbStr(&actual));
+                fail("%s[%d]: expected %s, got %s", name, n, sbStr(&expected), sbStr(&actual));
         }
     }
     free(actual.Data);
@@ -1842,7 +1845,6 @@ static void rememberValue(const char *arg)
 {
     const char *expr = arg;
     char *name, *value;
-    long num;
     int ind;
     while (*expr && *expr != ' ' && *expr != '\t') ++expr;
     if (expr == arg || !*skipSpaces(expr))
@@ -1856,7 +1858,7 @@ static void rememberValue(const char *arg)
     ensureGameLoaded();
     if (!evalExpr(skipSpaces(expr), &value))
         fail("%s: evaluation failed with %s", skipSpaces(expr), value);
-    else if (!parseInteger(value, &num, 0))
+    else if (*value != '-' && (*value < '0' || *value > '9'))
         fail("%s: expected a number, got %s", skipSpaces(expr), value);
     else if ((ind = findRemembered(name)) >= 0)
     {
@@ -1961,21 +1963,21 @@ static void runCall(const char *name, const char *arg)
         afterCall(QSPExecUserInput(QSP_TRUE));
     else if (!strcmp(name, "@select-act"))
     {
-        long n;
+        int n;
         if (!parseInteger(arg, &n, 0))
             fail("expected '@select-act N'");
         else
-            afterCall(QSPSetSelActionIndex((int)n, QSP_TRUE));
+            afterCall(QSPSetSelActionIndex(n, QSP_TRUE));
     }
     else if (!strcmp(name, "@exec-act"))
         afterCall(QSPExecuteSelActionCode(QSP_TRUE));
     else if (!strcmp(name, "@select-obj"))
     {
-        long n;
+        int n;
         if (!parseInteger(arg, &n, 0))
             fail("expected '@select-obj N'");
         else
-            afterCall(QSPSetSelObjectIndex((int)n, QSP_TRUE));
+            afterCall(QSPSetSelObjectIndex(n, QSP_TRUE));
     }
     else if (!strcmp(name, "@restart"))
         afterCall(QSPRestartGame(QSP_TRUE));
@@ -2075,41 +2077,40 @@ static void runCommand(const char *line, char **block, int blockCount)
             addReply(&T.VersionReplies, &T.VersionRepliesCount, value);
         else if ((value = command(arg, "menu")))
         {
-            long n;
+            int n;
             if (!parseInteger(value, &n, 0))
                 fail("expected '@reply menu N'");
             else if (T.MenuRepliesCount == (int)(sizeof(T.MenuReplies) / sizeof(T.MenuReplies[0])))
                 fail("too many menu replies");
             else
-                T.MenuReplies[T.MenuRepliesCount++] = (int)n;
+                T.MenuReplies[T.MenuRepliesCount++] = n;
         }
         else if ((value = command(arg, "isplay")))
         {
-            long n;
+            int n;
             if (!parseInteger(value, &n, 0))
                 fail("expected '@reply isplay 0/1'");
             else if (T.IsPlayRepliesCount == (int)(sizeof(T.IsPlayReplies) / sizeof(T.IsPlayReplies[0])))
                 fail("too many isplay replies");
             else
-                T.IsPlayReplies[T.IsPlayRepliesCount++] = (int)n;
+                T.IsPlayReplies[T.IsPlayRepliesCount++] = n;
         }
         else
             fail("unknown reply '%s'", arg);
     }
     else if ((arg = command(line, "@clock")))
     {
-        long now;
-        if (!parseInteger(arg, &now, 0) || now < T.ClockReported || now - T.ClockReported > INT_MAX)
-            fail("expected '@clock N': the time in milliseconds, not before %ld and at most INT_MAX after it",
-                T.ClockReported);
+        int now;
+        if (!parseInteger(arg, &now, 0) || now < T.ClockReported)
+            fail("expected '@clock N': the time in milliseconds, not before %d", T.ClockReported);
         else
             T.Clock = now;
     }
     else if ((arg = command(line, "@seed")))
     {
-        long seed;
-        if (!parseInteger(arg, &seed, 0) || seed < 0 || (unsigned long)seed > UINT_MAX)
-            fail("expected '@seed N' with N from 0 to %u", UINT_MAX);
+        int seed;
+        if (!parseInteger(arg, &seed, 0) || seed < 0)
+            fail("expected '@seed N' with N >= 0");
         else
         {
             checkNoPendingError();
@@ -2196,11 +2197,11 @@ static void runCommand(const char *line, char **block, int blockCount)
     }
     else if ((arg = command(line, "@calc-buffer")))
     {
-        long size;
-        if (!parseInteger(arg, &size, 0) || size < 1 || size > INT_MAX / (long)sizeof(QSP_CHAR))
+        int size;
+        if (!parseInteger(arg, &size, 0) || size < 1 || size > INT_MAX / (int)sizeof(QSP_CHAR))
             fail("expected '@calc-buffer N' with N > 0");
         else
-            T.CalcBufferSize = (int)size;
+            T.CalcBufferSize = size;
     }
     else if ((arg = command(line, "@watch-msg-state")))
     {
@@ -2218,7 +2219,7 @@ static void runCommand(const char *line, char **block, int blockCount)
     }
     else if ((arg = command(line, "@debug")))
     {
-        long isOn;
+        int isOn;
         if (!parseInteger(arg, &isOn, 0))
             fail("expected '@debug 0/1'");
         else
@@ -2273,32 +2274,32 @@ static void runCommand(const char *line, char **block, int blockCount)
     {
         const char *rest;
         char *loc = takeWord(arg, &rest);
-        long n;
+        int n;
         ensureGameLoaded();
         if (!*loc || !parseInteger(rest, &n, 0))
             fail("expected '@expect-loc-act-code LOC N'");
         else
-            expectCode("location action code", CODE_LOC_ACT, loc, (int)n, block, blockCount);
+            expectCode("location action code", CODE_LOC_ACT, loc, n, block, blockCount);
         free(loc);
     }
     else if ((arg = command(line, "@expect-act-code")))
     {
-        long n;
+        int n;
         if (!parseInteger(arg, &n, 0))
             fail("expected '@expect-act-code N'");
         else
-            expectCode("action code", CODE_ACT, 0, (int)n, block, blockCount);
+            expectCode("action code", CODE_ACT, 0, n, block, blockCount);
     }
     else if ((arg = command(line, "@expect-selact")) || (arg = command(line, "@expect-selobj")))
     {
         int isAction = !strncmp(line, "@expect-selact", 14);
-        long n;
+        int n;
         if (!parseInteger(arg, &n, 0))
             fail("expected '%s N'", isAction ? "@expect-selact" : "@expect-selobj");
         else
         {
             int actual = (isAction ? QSPGetSelActionIndex() : QSPGetSelObjectIndex());
-            if (actual != n) fail("selected %s: expected %ld, got %d", isAction ? "action" : "object", n, actual);
+            if (actual != n) fail("selected %s: expected %d, got %d", isAction ? "action" : "object", n, actual);
         }
     }
     else if ((arg = command(line, "@expect-calc-str")))
@@ -2352,14 +2353,14 @@ static void runCommand(const char *line, char **block, int blockCount)
     }
     else if ((arg = command(line, "@expect-count")))
     {
-        long n;
+        int n;
         const char *prefix;
         if (!parseInteger(arg, &n, &prefix) || !*prefix)
             fail("expected '@expect-count N PREFIX'");
         else
         {
             int actual = countEvents(prefix, 0);
-            if (actual != n) fail("expected %ld events '%s...', got %d", n, prefix, actual);
+            if (actual != n) fail("expected %d events '%s...', got %d", n, prefix, actual);
         }
     }
     else if ((arg = command(line, "@expect-events")))

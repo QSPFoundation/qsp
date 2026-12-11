@@ -130,10 +130,11 @@ line as the errors give it. The block `none` stands for the answer -1 of
 the engine: no location, no action or no code. The lists are read
 completely: the runner asks the engine for the number of the items first.
 
-The arguments are checked strictly: a number has to be a whole integer,
-a list has to be in brackets, `@expect-event`, `@expect-no-event`,
-`@expect-error` and `@expect-count` need a non-empty text, and
-`@expect-events` takes no argument. A malformed check fails the test.
+The arguments are checked strictly: a number has to be a whole integer
+that fits an `int`, a list has to be in brackets, `@expect-event`,
+`@expect-no-event`, `@expect-error` and `@expect-count` need a non-empty
+text, and `@expect-events` takes no argument. A malformed check fails
+the test.
 `@expect` itself is always an expression check, so `@expect count => 2`
 reads the variable `count`.
 

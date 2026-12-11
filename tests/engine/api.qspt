@@ -26,7 +26,9 @@ $ver = $qspver('param')
 
 @test should read version
 @expect-version $qspver
-@expect $qspver <> '' => 1
+
+@test version isn't alphabetically less than the released versions
+@expect $qspver >= '5.9.6' => 1
 
 @test events without listeners: QSPGetVersion is the answer of $QSPVER without a listener
 @src
