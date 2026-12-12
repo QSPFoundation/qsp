@@ -29,3 +29,56 @@ debug test:1:0:-1 'first line'
 debug test:2:0:-1 DYNAMIC 'a = 1'
 debug test:2:1:-1 A = 1
 main_changed first line\r\n
+
+@test the code the debugger executes is not reported
+@src
+x = 1
+x = 2
+@debug-exec y = y + 1
+@debug 1
+@run
+@debug 0
+@expect-events
+debug test:1:0:-1 X = 1
+debug test:2:0:-1 X = 2
+@expect y => 2
+
+@test an error of the code the debugger executes doesn't stop the game
+@src
+x = 1
+x = 2
+@debug-exec y = 1 / 0
+@debug 1
+@run
+@debug 0
+@expect-events
+debug test:1:0:-1 X = 1
+debug test:2:0:-1 X = 2
+@expect x => 2
+
+@test the code the host executes inside another callback is not reported
+@src
+x = 1
+@init-game y = 5
+@debug 1
+@restart
+@run
+@debug 0
+@expect-count 1 debug
+@expect-event debug test:1:0:-1 X = 1
+@expect y => 5
+
+@test the code of a save the host opens is reported
+@src
+$ongload = 'gload'
+---
+# gload
+z = z + 1
+
+@run
+@save slot
+@debug 1
+@load-save slot
+@debug 0
+@expect-count 1 debug
+@expect-event debug gload:1:0:-1 Z = Z + 1

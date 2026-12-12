@@ -55,15 +55,11 @@ void qspInitCallbacks(void)
 
 void qspCallDebug(QSPString str)
 {
-    static QSP_BOOL isInDebugger = QSP_FALSE;
-
-    if (!isInDebugger)
+    if (!qspIsInCallback)
     {
         QSPCallState state;
         qspPrepareCallback(&state, QSP_FALSE);
-        isInDebugger = QSP_TRUE;
         qspWasmHostDebug(str.Str, QSP_WASM_STRBYTES(str));
-        isInDebugger = QSP_FALSE;
         qspFinalizeCallback(&state, QSP_TRUE);
     }
 }

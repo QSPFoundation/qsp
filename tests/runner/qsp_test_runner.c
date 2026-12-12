@@ -464,6 +464,7 @@ static struct
     int IsMsgCodeWatched; /* the MSG callback records the executing code */
     int CalcBufferSize; /* the buffer of QSPCalculateStrExpression, set by @calc-buffer */
     char *InitGameCode; /* code executed by the INITGAME callback */
+    char *DebugCode; /* code executed by the DEBUG callback */
     char **RememberedNames; /* numbers kept by @remember, they outlive the engine */
     char **RememberedValues;
     int RememberedCount;
@@ -709,6 +710,12 @@ static void cbDebug(QSPString str)
     addEscaped(&sb, str);
     addEvent(sbStr(&sb));
     free(sb.Data);
+    if (T.DebugCode)
+    {
+        QSP_CHAR *qStr = toQsp(T.DebugCode);
+        QSPExecString(QSPStringFromC(qStr), QSP_FALSE);
+        free(qStr);
+    }
 }
 
 static void formatVariant(StrBuf *sb, const QSPVariant *v);
@@ -1420,6 +1427,8 @@ static void resetEngine(void)
     T.CalcBufferSize = 0;
     free(T.InitGameCode);
     T.InitGameCode = 0;
+    free(T.DebugCode);
+    T.DebugCode = 0;
     i = T.RememberedCount;
     freeStrings(&T.RememberedNames, &i);
     freeStrings(&T.RememberedValues, &T.RememberedCount);
@@ -2216,6 +2225,16 @@ static void runCommand(const char *line, char **block, int blockCount)
             fail("'@watch-msg-code' takes no argument");
         else
             T.IsMsgCodeWatched = 1;
+    }
+    else if ((arg = command(line, "@debug-exec")))
+    {
+        if (!*arg)
+            fail("expected '@debug-exec CODE'");
+        else
+        {
+            free(T.DebugCode);
+            T.DebugCode = xstrdup(arg);
+        }
     }
     else if ((arg = command(line, "@debug")))
     {
