@@ -41,6 +41,7 @@
 
     /* External functions */
     void qspClearAllObjects(QSP_BOOL toInit);
+    int qspAddObjsGroup(QSPString objName);
     void qspClearAllObjectsWithEvents(void);
     QSP_BOOL qspObjsCountByName(QSPString objName, int *res);
     QSP_BOOL qspGetAllObjectsAsCode(QSPString *res);

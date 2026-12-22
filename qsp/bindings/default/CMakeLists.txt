@@ -17,6 +17,11 @@ if (BUILD_STATIC)
 	target_compile_definitions(qsp PUBLIC QSP_STATIC_DEFINE)
 endif()
 
+if (USE_UTF16)
+	target_compile_definitions(qsp PUBLIC QSP_USE_UTF16)
+	set_property(TARGET qsp PROPERTY C_STANDARD 11)
+endif()
+
 target_include_directories(qsp
 	PUBLIC
 		"$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"

@@ -23,7 +23,6 @@ int qspCurSelObject = -1;
 INLINE int qspObjsGroupCompare(const void *name, const void *compareTo);
 INLINE int qspObjsGroupFloorCompare(const void *name, const void *compareTo);
 INLINE QSP_BOOL qspGetObjsGroupIndex(QSPString objName, int *res);
-INLINE int qspAddObjsGroup(QSPString objName);
 INLINE void qspRemoveObjsGroupByIndex(int index);
 INLINE QSP_BOOL qspRemoveObjectByIndex(int index);
 INLINE void qspSendObjectsRemovalNotifications(QSPString *objNames, int count);
@@ -95,7 +94,7 @@ INLINE QSP_BOOL qspGetObjsGroupIndex(QSPString objName, int *res)
     return QSP_TRUE;
 }
 
-INLINE int qspAddObjsGroup(QSPString objName)
+int qspAddObjsGroup(QSPString objName)
 {
     QSPObjsGroup *objsGroup;
     int floorItem, groupsCount = qspCurObjsGroupsCount;

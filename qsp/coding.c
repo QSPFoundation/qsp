@@ -48,7 +48,7 @@ const unsigned short qspCP1251ToUnicodeTable[] =
     0x0402, 0x0403, 0x201A, 0x0453, 0x201E, 0x2026, 0x2020, 0x2021,
     0x20AC, 0x2030, 0x0409, 0x2039, 0x040A, 0x040C, 0x040B, 0x040F,
     0x0452, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
-    0x0020, 0x2122, 0x0459, 0x203A, 0x045A, 0x045C, 0x045B, 0x045F,
+    0x0098, 0x2122, 0x0459, 0x203A, 0x045A, 0x045C, 0x045B, 0x045F,
     0x00A0, 0x040E, 0x045E, 0x0408, 0x00A4, 0x0490, 0x00A6, 0x00A7,
     0x0401, 0x00A9, 0x0404, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x0407,
     0x00B0, 0x00B1, 0x0406, 0x0456, 0x0491, 0x00B5, 0x00B6, 0x00B7,
@@ -149,6 +149,16 @@ INLINE unsigned short qspDirectConvertUC(unsigned char ch, const unsigned short 
 INLINE unsigned char qspReverseConvertUC(unsigned short ch, const unsigned short *table);
 INLINE int qspStringToFileData(QSPString s, QSP_BOOL isUCS2, void *buf, int bufSize);
 INLINE QSP_BOOL qspStringFromFileData(void *data, int dataSize, QSP_BOOL isUCS2, QSPString *res);
+INLINE QSP_CHAR qspEncodeSB(QSP_CHAR ch);
+INLINE QSP_CHAR qspDecodeSB(QSP_CHAR ch);
+INLINE QSP_CHAR qspEncodeUC(QSP_CHAR ch);
+INLINE QSP_CHAR qspDecodeUC(QSP_CHAR ch);
+INLINE QSP_BOOL qspIsSupplementaryChar(int ch);
+INLINE QSP_CHAR qspHighSurrogate(int ch);
+INLINE QSP_CHAR qspLowSurrogate(int ch);
+INLINE QSP_BOOL qspIsHighSurrogate(int ch);
+INLINE QSP_BOOL qspIsLowSurrogate(int ch);
+INLINE QSP_CHAR qspSurrogatePairToChar(int high, int low);
 INLINE QSP_BOOL qspEncodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res);
 INLINE QSP_BOOL qspDecodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res);
 INLINE int qspSplitFileText(QSPString text, QSPString **res);
@@ -210,7 +220,7 @@ INLINE int qspStringToFileData(QSPString s, QSP_BOOL isUCS2, void *buf, int bufS
     {
         unsigned short *ptr = (unsigned short *)buf;
         while (--len >= 0)
-            ptr[len] = QSP_TO_GAME_UC(origBuf[len]);
+            ptr[len] = QSP_FIXBYTEORDER(QSP_TO_GAME_UC(origBuf[len]));
     }
     else
     {
@@ -246,7 +256,7 @@ INLINE QSP_BOOL qspStringFromFileData(void *data, int dataSize, QSP_BOOL isUCS2,
     {
         unsigned short *ptr = (unsigned short *)data;
         while (--curLen >= 0)
-            ret[curLen] = (QSP_CHAR)QSP_FROM_GAME_UC(ptr[curLen]);
+            ret[curLen] = (QSP_CHAR)QSP_FROM_GAME_UC(QSP_FIXBYTEORDER(ptr[curLen]));
     }
     else
     {
@@ -258,57 +268,137 @@ INLINE QSP_BOOL qspStringFromFileData(void *data, int dataSize, QSP_BOOL isUCS2,
     return QSP_TRUE;
 }
 
+INLINE QSP_CHAR qspEncodeSB(QSP_CHAR ch)
+{
+    unsigned char gameCh = QSP_TO_GAME_SB(ch);
+    if (gameCh == QSP_CODREMOV)
+        gameCh = (unsigned char)-QSP_CODREMOV;
+    else if (gameCh)
+        gameCh -= QSP_CODREMOV;
+    return (QSP_CHAR)QSP_FROM_GAME_SB(gameCh);
+}
+
+INLINE QSP_CHAR qspDecodeSB(QSP_CHAR ch)
+{
+    unsigned char gameCh = QSP_TO_GAME_SB(ch);
+    if (gameCh == (unsigned char)-QSP_CODREMOV)
+        gameCh = QSP_CODREMOV;
+    else if (gameCh)
+        gameCh += QSP_CODREMOV;
+    return (QSP_CHAR)QSP_FROM_GAME_SB(gameCh);
+}
+
+INLINE QSP_CHAR qspEncodeUC(QSP_CHAR ch)
+{
+    unsigned short gameCh = QSP_TO_GAME_UC(ch);
+    if (gameCh == QSP_CODREMOV)
+        gameCh = (unsigned short)-QSP_CODREMOV;
+    else if (gameCh)
+        gameCh -= QSP_CODREMOV;
+    return (QSP_CHAR)QSP_FROM_GAME_UC(gameCh);
+}
+
+INLINE QSP_CHAR qspDecodeUC(QSP_CHAR ch)
+{
+    unsigned short gameCh = QSP_TO_GAME_UC(ch);
+    if (gameCh == (unsigned short)-QSP_CODREMOV)
+        gameCh = QSP_CODREMOV;
+    else if (gameCh)
+        gameCh += QSP_CODREMOV;
+    return (QSP_CHAR)QSP_FROM_GAME_UC(gameCh);
+}
+
+INLINE QSP_BOOL qspIsSupplementaryChar(int ch)
+{
+    return (ch >= 0x10000 && ch <= 0x10FFFF);
+}
+
+INLINE QSP_CHAR qspHighSurrogate(int ch)
+{
+    return (QSP_CHAR)(0xD800 + ((ch - 0x10000) >> 10));
+}
+
+INLINE QSP_CHAR qspLowSurrogate(int ch)
+{
+    return (QSP_CHAR)(0xDC00 + ((ch - 0x10000) & 0x3FF));
+}
+
+INLINE QSP_BOOL qspIsHighSurrogate(int ch)
+{
+    return (ch >= 0xD800 && ch <= 0xDBFF);
+}
+
+INLINE QSP_BOOL qspIsLowSurrogate(int ch)
+{
+    return (ch >= 0xDC00 && ch <= 0xDFFF);
+}
+
+INLINE QSP_CHAR qspSurrogatePairToChar(int high, int low)
+{
+    return (QSP_CHAR)(0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00));
+}
+
 INLINE QSP_BOOL qspEncodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res)
 {
-    QSP_CHAR *origBuf, *buf;
-    int curLen, len = qspStrLen(str);
+    size_t maxLen;
+    QSP_CHAR *buf, *dest, *pos, *end;
+    int len = qspStrLen(str);
     if (!len)
     {
         *res = qspNullString;
         return QSP_TRUE;
     }
-    buf = (QSP_CHAR *)malloc(len * sizeof(QSP_CHAR));
+    maxLen = (size_t)len * (isUCS2 && sizeof(QSP_CHAR) > 2 ? 2 : 1);
+    if (maxLen > QSP_MAX_ITEMS(QSP_CHAR))
+    {
+        qspSetError(QSP_ERR_MEMORY);
+        return QSP_FALSE;
+    }
+    buf = (QSP_CHAR *)malloc(maxLen * sizeof(QSP_CHAR));
     if (!buf)
     {
         qspSetError(QSP_ERR_MEMORY);
         return QSP_FALSE;
     }
-    origBuf = str.Str;
-    curLen = len;
+    pos = str.Str;
+    end = str.End;
+    dest = buf;
     if (isUCS2)
     {
-        unsigned short ch;
-        while (--curLen >= 0)
+        while (pos < end)
         {
-            ch = QSP_TO_GAME_UC(origBuf[curLen]);
-            if (ch == QSP_CODREMOV)
-                ch = (unsigned short)-QSP_CODREMOV;
-            else if (ch)
-                ch -= QSP_CODREMOV;
-            buf[curLen] = (QSP_CHAR)QSP_FROM_GAME_UC(ch);
+            if (qspIsSupplementaryChar(*pos))
+            {
+                *dest = qspEncodeUC(qspHighSurrogate(*pos));
+                ++dest;
+                *dest = qspEncodeUC(qspLowSurrogate(*pos));
+                ++dest;
+            }
+            else
+            {
+                *dest = qspEncodeUC(*pos);
+                ++dest;
+            }
+            ++pos;
         }
     }
     else
     {
-        unsigned char ch;
-        while (--curLen >= 0)
+        while (pos < end)
         {
-            ch = QSP_TO_GAME_SB(origBuf[curLen]);
-            if (ch == QSP_CODREMOV)
-                ch = (unsigned char)-QSP_CODREMOV;
-            else if (ch)
-                ch -= QSP_CODREMOV;
-            buf[curLen] = (QSP_CHAR)QSP_FROM_GAME_SB(ch);
+            *dest = qspEncodeSB(*pos);
+            ++dest;
+            ++pos;
         }
     }
-    *res = qspStringFromLen(buf, len);
+    *res = qspStringFromPair(buf, dest);
     return QSP_TRUE;
 }
 
 INLINE QSP_BOOL qspDecodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res)
 {
-    QSP_CHAR *origBuf, *buf;
-    int curLen, len = qspStrLen(str);
+    QSP_CHAR *buf, *dest, *pos, *end;
+    int len = qspStrLen(str);
     if (!len)
     {
         *res = qspNullString;
@@ -320,35 +410,39 @@ INLINE QSP_BOOL qspDecodeString(QSPString str, QSP_BOOL isUCS2, QSPString *res)
         qspSetError(QSP_ERR_MEMORY);
         return QSP_FALSE;
     }
-    origBuf = str.Str;
-    curLen = len;
+    pos = str.Str;
+    end = str.End;
+    dest = buf;
     if (isUCS2)
     {
-        unsigned short ch;
-        while (--curLen >= 0)
+        QSP_CHAR ch, lowCh;
+        while (pos < end)
         {
-            ch = QSP_TO_GAME_UC(origBuf[curLen]);
-            if (ch == (unsigned short)-QSP_CODREMOV)
-                ch = QSP_CODREMOV;
-            else if (ch)
-                ch += QSP_CODREMOV;
-            buf[curLen] = (QSP_CHAR)QSP_FROM_GAME_UC(ch);
+            ch = qspDecodeUC(*pos);
+            if (sizeof(QSP_CHAR) > 2 && qspIsHighSurrogate(ch) && pos + 1 < end)
+            {
+                lowCh = qspDecodeUC(*(pos + 1));
+                if (qspIsLowSurrogate(lowCh))
+                {
+                    ch = qspSurrogatePairToChar(ch, lowCh);
+                    ++pos;
+                }
+            }
+            *dest = ch;
+            ++dest;
+            ++pos;
         }
     }
     else
     {
-        unsigned char ch;
-        while (--curLen >= 0)
+        while (pos < end)
         {
-            ch = QSP_TO_GAME_SB(origBuf[curLen]);
-            if (ch == (unsigned char)-QSP_CODREMOV)
-                ch = QSP_CODREMOV;
-            else if (ch)
-                ch += QSP_CODREMOV;
-            buf[curLen] = (QSP_CHAR)QSP_FROM_GAME_SB(ch);
+            *dest = qspDecodeSB(*pos);
+            ++dest;
+            ++pos;
         }
     }
-    *res = qspStringFromLen(buf, len);
+    *res = qspStringFromPair(buf, dest);
     return QSP_TRUE;
 }
 

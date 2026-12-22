@@ -11,6 +11,8 @@
 #ifndef QSP_JAVADEFINES
     #define QSP_JAVADEFINES
 
+    static int qspEndiannessTestValue = 1;
+
     #ifdef _UNICODE
         #ifdef _WIN32
             typedef wchar_t QSP_CHAR;
@@ -22,7 +24,8 @@
             #define QSP_FMT(x) QSP_FMT2(x)
         #endif
 
-        #define QSP_ONIG_ENC ONIG_ENCODING_UTF16_LE
+        #define QSP_ONIG_ENC ((*(unsigned char *)&(qspEndiannessTestValue) == 1) ? \
+            ONIG_ENCODING_UTF16_LE : ONIG_ENCODING_UTF16_BE)
         #define QSP_TO_GAME_SB(a) (char)qspReverseConvertUC((a), qspCP1251ToUnicodeTable)
         #define QSP_TO_GAME_UC(a) (unsigned short)(a)
         #define QSP_FROM_GAME_SB(a) qspDirectConvertUC((a), qspCP1251ToUnicodeTable)
@@ -32,6 +35,10 @@
     #else
         #error "Non-Unicode build using Java binding is not supported"
     #endif
+
+    #define QSP_FIXBYTEORDER(a) ((*(unsigned char *)&(qspEndiannessTestValue) == 1) ? \
+                                (a) : \
+                                ((unsigned short)(((a) << 8) | ((a) >> 8))))
 
     typedef jmethodID QSP_CALLBACK;
 

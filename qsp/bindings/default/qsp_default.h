@@ -13,17 +13,23 @@
     static int qspEndiannessTestValue = 1;
 
     #ifdef _UNICODE
-        typedef wchar_t QSP_CHAR;
-        #define QSP_FMT2(x) L##x
-        #define QSP_FMT(x) QSP_FMT2(x)
+        #ifdef QSP_USE_UTF16
+            typedef unsigned short QSP_CHAR;
+            #define QSP_FMT2(x) u##x
+            #define QSP_FMT(x) QSP_FMT2(x)
+        #else
+            typedef wchar_t QSP_CHAR;
+            #define QSP_FMT2(x) L##x
+            #define QSP_FMT(x) QSP_FMT2(x)
+        #endif
 
         #define QSP_ONIG_ENC ((*(unsigned char *)&(qspEndiannessTestValue) == 1) ? \
-                    (sizeof(QSP_CHAR) == 2 ? ONIG_ENCODING_UTF16_LE : ONIG_ENCODING_UTF32_LE) : \
-                    (sizeof(QSP_CHAR) == 2 ? ONIG_ENCODING_UTF16_BE : ONIG_ENCODING_UTF32_BE))
+            (sizeof(QSP_CHAR) == 2 ? ONIG_ENCODING_UTF16_LE : ONIG_ENCODING_UTF32_LE) : \
+            (sizeof(QSP_CHAR) == 2 ? ONIG_ENCODING_UTF16_BE : ONIG_ENCODING_UTF32_BE))
         #define QSP_TO_GAME_SB(a) (unsigned char)qspReverseConvertUC((a), qspCP1251ToUnicodeTable)
-        #define QSP_TO_GAME_UC(a) (unsigned short)QSP_FIXBYTEORDER((unsigned short)(a))
+        #define QSP_TO_GAME_UC(a) (unsigned short)(a)
         #define QSP_FROM_GAME_SB(a) qspDirectConvertUC((a), qspCP1251ToUnicodeTable)
-        #define QSP_FROM_GAME_UC(a) QSP_FIXBYTEORDER(a)
+        #define QSP_FROM_GAME_UC(a) (a)
         #define QSP_CHRLWR(a) qspToWLower(a)
         #define QSP_CHRUPR(a) qspToWUpper(a)
     #else
@@ -33,17 +39,17 @@
         #if defined(WIN32)
             #define QSP_ONIG_ENC ONIG_ENCODING_CP1251
             #define QSP_TO_GAME_SB(a) (unsigned char)(a)
-            #define QSP_TO_GAME_UC(a) (unsigned short)QSP_FIXBYTEORDER(qspDirectConvertUC((a), qspCP1251ToUnicodeTable))
+            #define QSP_TO_GAME_UC(a) (unsigned short)qspDirectConvertUC((a), qspCP1251ToUnicodeTable)
             #define QSP_FROM_GAME_SB(a) (a)
-            #define QSP_FROM_GAME_UC(a) qspReverseConvertUC(QSP_FIXBYTEORDER(a), qspCP1251ToUnicodeTable)
+            #define QSP_FROM_GAME_UC(a) qspReverseConvertUC((a), qspCP1251ToUnicodeTable)
             #define QSP_CHRLWR(a) qspCP1251ToLowerTable[(unsigned char)(a)]
             #define QSP_CHRUPR(a) qspCP1251ToUpperTable[(unsigned char)(a)]
         #else
             #define QSP_ONIG_ENC ONIG_ENCODING_KOI8_R
             #define QSP_TO_GAME_SB(a) (unsigned char)qspReverseConvertSB((a), qspCP1251ToKOI8RTable)
-            #define QSP_TO_GAME_UC(a) (unsigned short)QSP_FIXBYTEORDER(qspDirectConvertUC((a), qspKOI8RToUnicodeTable))
+            #define QSP_TO_GAME_UC(a) (unsigned short)qspDirectConvertUC((a), qspKOI8RToUnicodeTable)
             #define QSP_FROM_GAME_SB(a) qspDirectConvertSB((a), qspCP1251ToKOI8RTable)
-            #define QSP_FROM_GAME_UC(a) qspReverseConvertUC(QSP_FIXBYTEORDER(a), qspKOI8RToUnicodeTable)
+            #define QSP_FROM_GAME_UC(a) qspReverseConvertUC((a), qspKOI8RToUnicodeTable)
             #define QSP_CHRLWR(a) qspKOI8RToLowerTable[(unsigned char)(a)]
             #define QSP_CHRUPR(a) qspKOI8RToUpperTable[(unsigned char)(a)]
         #endif

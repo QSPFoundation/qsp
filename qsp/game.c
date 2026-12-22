@@ -731,7 +731,7 @@ INLINE QSP_BOOL qspLoadGameStatus(QSPString *strs, int strsCount, QSPLoadedGameS
     QSPVariant key;
     QSPString curLocName, actsLocNames[QSP_MAXACTIONS], lineStr;
     QSP_TINYINT codeFlags;
-    int i, j, ind, varsCount, valsCount, index, actsCount;
+    int i, j, ind, varsCount, valsCount, index, actsCount, groupsCount;
     qspMSCount = qspStrToNum(strs[3], 0);
     qspCurSelAction = qspStrToNum(strs[4], 0);
     qspCurSelObject = qspStrToNum(strs[5], 0);
@@ -814,14 +814,21 @@ INLINE QSP_BOOL qspLoadGameStatus(QSPString *strs, int strsCount, QSPLoadedGameS
         qspCurObjects[i].Name = qspMoveToNewText(&strs[ind++]);
         qspCurObjects[i].Image = qspMoveToNewText(&strs[ind++]);
     }
-    qspCurObjsGroupsCount = qspStrToNum(strs[ind++], 0);
-    for (i = 0; i < qspCurObjsGroupsCount; ++i)
+    groupsCount = qspStrToNum(strs[ind++], 0);
+    for (i = 0; i < groupsCount; ++i)
     {
-        qspCurObjsGroups[i].Name = qspMoveToNewText(&strs[ind++]);
-        qspCurObjsGroups[i].Desc = qspMoveToNewText(&strs[ind++]);
-        qspCurObjsGroups[i].Image = qspMoveToNewText(&strs[ind++]);
-        qspCurObjsGroups[i].UpdatedFields = (QSP_TINYINT)qspStrToNum(strs[ind++], 0);
-        qspCurObjsGroups[i].ObjsCount = qspStrToNum(strs[ind++], 0);
+        index = qspAddObjsGroup(strs[ind++]);
+        if (index < 0)
+        {
+            while (--actsCount >= 0)
+                qspFreeString(actsLocNames + actsCount);
+            qspFreeString(&curLocName);
+            return QSP_FALSE;
+        }
+        qspCurObjsGroups[index].Desc = qspMoveToNewText(&strs[ind++]);
+        qspCurObjsGroups[index].Image = qspMoveToNewText(&strs[ind++]);
+        qspCurObjsGroups[index].UpdatedFields = (QSP_TINYINT)qspStrToNum(strs[ind++], 0);
+        qspCurObjsGroups[index].ObjsCount = qspStrToNum(strs[ind++], 0);
     }
     varsCount = qspStrToNum(strs[ind++], 0);
     for (i = 0; i < varsCount; ++i)

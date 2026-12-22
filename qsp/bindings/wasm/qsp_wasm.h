@@ -27,6 +27,8 @@
         #error "Non-Unicode build using WebAssembly binding is not supported"
     #endif
 
+    #define QSP_FIXBYTEORDER(a) (a)
+
     /* The callbacks are not registered, the host is called directly */
     typedef void *QSP_CALLBACK;
 

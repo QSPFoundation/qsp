@@ -7,6 +7,7 @@ option(BUILD_JAVA "Build with JVM bindings" OFF)
 option(BUILD_WASM "Build WebAssembly module (requires the Emscripten toolchain)" OFF)
 option(BUILD_STATIC "Build a static library instead of a shared one" OFF)
 option(USE_INSTALLED_ONIGURUMA "Use system-wide oniguruma library instead of bundling it" OFF)
+option(USE_UTF16 "Use UTF-16 strings in the default binding instead of wchar_t" OFF)
 option(BUILD_TESTS "Build the test runner and register the tests with CTest" OFF)
 
 include(CMakePackageConfigHelpers)
